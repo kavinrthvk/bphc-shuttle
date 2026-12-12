@@ -1,0 +1,800 @@
+import { useMemo, useState } from 'react'
+import {
+  Camera,
+  CopyPlus,
+  Edit3,
+  ImagePlus,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { supabase, uploadToBusMedia } from '../../lib/supabase'
+import {
+  BUS_STATUS_OPTIONS,
+  DEFAULT_FEATURE_TAGS,
+  formatDateWithDay,
+  formatDuration,
+  formatFare,
+  formatTime12h,
+  toTimeInputValue,
+} from '../../lib/format'
+
+const CAPACITY_PRESETS = [13, 17, 30, 45]
+
+export default function BusesTab({
+  buses,
+  routes,
+  statsMap,
+  onDuplicateBus,
+  onReload,
+  onToast,
+}) {
+  const [routeFilter, setRouteFilter] = useState('all')
+  const [editingBus, setEditingBus] = useState(null) // null | 'new' | busObj
+  const [busyId, setBusyId] = useState('')
+
+  const routeMap = useMemo(() => {
+    const m = {}
+    for (const r of routes) m[r.id] = r
+    return m
+  }, [routes])
+
+  const visibleBuses = useMemo(() => {
+    return buses.filter((b) => routeFilter === 'all' || b.route_id === routeFilter)
+  }, [buses, routeFilter])
+
+  const handleTogglePause = async (bus) => {
+    setBusyId(bus.id)
+    try {
+      const nextStatus = bus.status === 'paused' ? 'open' : 'paused'
+      const { error } = await supabase
+        .from('shuttle_buses')
+        .update({ status: nextStatus })
+        .eq('id', bus.id)
+      if (error) throw error
+      onToast(
+        nextStatus === 'paused'
+          ? `Paused Bus #${bus.bus_number || 1}`
+          : `Resumed Bus #${bus.bus_number || 1} (open)`
+      )
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Failed to update bus status', 'error')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setRouteFilter('all')}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
+              routeFilter === 'all'
+                ? 'bg-[#141413] text-white'
+                : 'bg-white border border-[#E4E2DA] text-[#5C5A52]'
+            }`}
+          >
+            All Routes ({buses.length})
+          </button>
+          {routes.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => setRouteFilter(r.id)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
+                routeFilter === r.id
+                  ? 'bg-[#141413] text-white'
+                  : 'bg-white border border-[#E4E2DA] text-[#5C5A52]'
+              }`}
+            >
+              {r.name}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setEditingBus('new')}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add New Bus</span>
+        </button>
+      </div>
+
+      {visibleBuses.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center space-y-3">
+          <p className="text-[14.5px] font-semibold text-[#141413]">No bus slots created yet</p>
+          <p className="text-[13px] text-[#6B6860]">
+            Add your first Winter Break shuttle slot with fare, capacity, photos, and timing.
+          </p>
+          <button
+            type="button"
+            onClick={() => setEditingBus('new')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white text-[13px] font-semibold px-4 py-2.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create First Bus</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visibleBuses.map((bus) => {
+            const route = routeMap[bus.route_id]
+            const stats = statsMap[bus.id]
+            const booked = Number(stats?.booked_count || 0)
+            const waiting = Number(stats?.waitlist_count || 0)
+            const photos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
+            const isPaused = bus.status === 'paused'
+
+            return (
+              <div
+                key={bus.id}
+                className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden"
+              >
+                {/* Card Header (matching Quick Edit card in Mockup #2) */}
+                <div className="px-4 py-3 bg-[#FAF9F5] border-b border-[#ECEAE3] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-[15px] text-[#141413]">
+                        Bus #{bus.bus_number || 1} · {route?.name || bus.route_id}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
+                          bus.status === 'confirmed'
+                            ? 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]'
+                            : bus.status === 'full'
+                              ? 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]'
+                              : bus.status === 'paused' || bus.status === 'cancelled'
+                                ? 'bg-[#FDECEC] text-[#B91C1C] border-[#F2C2C2]'
+                                : 'bg-white text-[#141413] border-[#DFDDD4]'
+                        }`}
+                      >
+                        {bus.status}
+                      </span>
+                    </div>
+                    <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
+                      {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)} →{' '}
+                      {formatTime12h(bus.arrival_time)} ({formatDuration(bus.departure_time, bus.arrival_time, bus.duration_label)})
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setEditingBus(bus)}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DFDDD4] bg-white hover:border-[#141413] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] transition cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+
+                {/* Spec Rows matching Mockup #2 right */}
+                <div className="divide-y divide-[#F1EFE8] px-4 text-[13.5px]">
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B6860]">Fare</span>
+                    <span className="font-mono-tabular font-bold text-[#141413]">
+                      {formatFare(bus.fare)}
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B6860]">Seats Booked / Capacity</span>
+                    <span className="font-mono-tabular font-semibold text-[#141413]">
+                      {booked}/{bus.capacity}{' '}
+                      <span className="text-[#78756C] font-normal">
+                        ({bus.confirm_threshold_pct || 70}% confirm)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-[#6B6860]">Vehicle &amp; Agency</span>
+                    <span className="text-right font-medium text-[#141413] truncate">
+                      {bus.vehicle_type || '—'} · {bus.agency_name || '—'}
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B6860]">Bus Photos ({photos.length})</span>
+                    {photos.length > 0 ? (
+                      <div className="flex items-center gap-1.5">
+                        {photos.slice(0, 3).map((src, idx) => (
+                          <img
+                            key={`${src}-${idx}`}
+                            src={src}
+                            alt=""
+                            className="w-9 h-6 rounded object-cover border border-[#E4E2DA]"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[12px] text-[#8A877E]">None uploaded</span>
+                    )}
+                  </div>
+                  {(bus.driver_name || bus.bus_plate) && (
+                    <div className="py-2.5 flex items-center justify-between gap-2 text-[12.5px]">
+                      <span className="text-[#6B6860]">Driver / Plate</span>
+                      <span className="font-mono-tabular text-[#141413] truncate">
+                        {[bus.driver_name, bus.driver_phone, bus.bus_plate]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Bar matching Mockup #2 right */}
+                <div className="px-4 py-3 border-t border-[#F1EFE8] flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateBus(bus)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
+                  >
+                    <CopyPlus className="w-3.5 h-3.5" />
+                    <span>+ Add Bus #{(Number(bus.bus_number) || 1) + 1}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyId === bus.id}
+                    onClick={() => handleTogglePause(bus)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] bg-white hover:bg-[#F6F5F0] text-[#141413] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer"
+                  >
+                    {isPaused ? (
+                      <>
+                        <Play className="w-3.5 h-3.5 text-[#0F6E4A]" />
+                        <span>Resume</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-3.5 h-3.5 text-[#D97706]" />
+                        <span>Pause</span>
+                      </>
+                    )}
+                  </button>
+
+                  {waiting > 0 && (
+                    <span className="ml-auto font-mono-tabular text-[11.5px] font-semibold bg-[#FEF3E2] border border-[#F5D399] text-[#B45309] px-2.5 py-1 rounded-full">
+                      Waitlist: {waiting}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {editingBus && (
+        <BusEditorModal
+          bus={editingBus === 'new' ? null : editingBus}
+          routes={routes}
+          onClose={() => setEditingBus(null)}
+          onSaved={async (msg) => {
+            setEditingBus(null)
+            onToast(msg)
+            await onReload()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function BusEditorModal({ bus, routes, onClose, onSaved }) {
+  const isEdit = Boolean(bus?.id)
+
+  const [routeId, setRouteId] = useState(bus?.route_id || routes[0]?.id || 'airport')
+  const [busNumber, setBusNumber] = useState(bus?.bus_number ?? 1)
+  const [travelDate, setTravelDate] = useState(bus?.travel_date || '2026-12-16')
+  const [departureTime, setDepartureTime] = useState(
+    bus?.departure_time ? toTimeInputValue(bus.departure_time) : '06:00'
+  )
+  const [arrivalTime, setArrivalTime] = useState(
+    bus?.arrival_time ? toTimeInputValue(bus.arrival_time) : '07:30'
+  )
+  const [durationLabel, setDurationLabel] = useState(bus?.duration_label || '1h 30m')
+  const [boardingPoint, setBoardingPoint] = useState(bus?.boarding_point || 'BPHC Main Gate')
+  const [agencyName, setAgencyName] = useState(bus?.agency_name || 'Rishi Travels')
+  const [vehicleType, setVehicleType] = useState(bus?.vehicle_type || '13-Seater AC Urbania')
+  const [capacity, setCapacity] = useState(bus?.capacity ?? 13)
+  const [fare, setFare] = useState(bus?.fare ?? 380)
+  const [confirmPct, setConfirmPct] = useState(bus?.confirm_threshold_pct ?? 70)
+  const [status, setStatus] = useState(bus?.status || 'open')
+  const [features, setFeatures] = useState(
+    Array.isArray(bus?.features) ? bus.features : ['AC', 'Pushback', 'Luggage']
+  )
+  const [customFeature, setCustomFeature] = useState('')
+  const [driverName, setDriverName] = useState(bus?.driver_name || '')
+  const [driverPhone, setDriverPhone] = useState(bus?.driver_phone || '')
+  const [busPlate, setBusPlate] = useState(bus?.bus_plate || '')
+  const [photos, setPhotos] = useState(Array.isArray(bus?.photos) ? bus.photos : [])
+
+  const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const toggleFeature = (tag) => {
+    setFeatures((prev) =>
+      prev.includes(tag) ? prev.filter((f) => f !== tag) : [...prev, tag]
+    )
+  }
+
+  const addCustomFeature = () => {
+    const clean = customFeature.trim()
+    if (!clean) return
+    if (!features.includes(clean)) {
+      setFeatures((prev) => [...prev, clean])
+    }
+    setCustomFeature('')
+  }
+
+  const handlePhotoUpload = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
+    setUploading(true)
+    setError('')
+    try {
+      const urls = []
+      for (const file of files) {
+        const publicUrl = await uploadToBusMedia(file, 'buses')
+        urls.push(publicUrl)
+      }
+      setPhotos((prev) => [...prev, ...urls])
+    } catch (err) {
+      setError(err?.message || 'Photo upload to bus-media failed.')
+    } finally {
+      setUploading(false)
+      e.target.value = ''
+    }
+  }
+
+  const handleTimeChange = (which, val) => {
+    const nextDep = which === 'dep' ? val : departureTime
+    const nextArr = which === 'arr' ? val : arrivalTime
+    if (which === 'dep') setDepartureTime(val)
+    else setArrivalTime(val)
+    const computed = formatDuration(nextDep, nextArr, '')
+    if (computed) setDurationLabel(computed)
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    setError('')
+    setSaving(true)
+    try {
+      const payload = {
+        route_id: routeId,
+        bus_number: Number(busNumber) || 1,
+        travel_date: travelDate,
+        departure_time: departureTime,
+        arrival_time: arrivalTime,
+        duration_label:
+          durationLabel.trim() || formatDuration(departureTime, arrivalTime, '') || '1h 30m',
+        boarding_point: boardingPoint.trim() || 'BPHC Main Gate',
+        agency_name: agencyName.trim(),
+        vehicle_type: vehicleType.trim(),
+        capacity: Math.max(1, Number(capacity) || 13),
+        fare: Math.max(0, Number(fare) || 0),
+        confirm_threshold_pct: Math.min(100, Math.max(1, Number(confirmPct) || 70)),
+        status,
+        features,
+        photos,
+        driver_name: driverName.trim() || null,
+        driver_phone: driverPhone.trim() || null,
+        bus_plate: busPlate.trim().toUpperCase() || null,
+      }
+
+      if (isEdit) {
+        const { error: updErr } = await supabase
+          .from('shuttle_buses')
+          .update(payload)
+          .eq('id', bus.id)
+        if (updErr) throw updErr
+        await onSaved(`Updated Bus #${payload.bus_number}`)
+      } else {
+        const { error: insErr } = await supabase.from('shuttle_buses').insert(payload)
+        if (insErr) throw insErr
+        await onSaved(`Created Bus #${payload.bus_number} (${payload.travel_date})`)
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not save bus details.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-[540px] max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between shrink-0">
+          <h3 className="text-[17px] font-bold text-[#141413]">
+            {isEdit ? `Edit Bus #${bus.bus_number || 1}` : 'Create New Bus Slot'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 space-y-4 overflow-y-auto flex-1">
+          {error && (
+            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3.5 py-2.5 text-[13px] text-[#B91C1C]">
+              {error}
+            </div>
+          )}
+
+          {/* Route, Bus #, Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Route</label>
+              <select
+                value={routeId}
+                onChange={(e) => setRouteId(e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13.5px]"
+              >
+                {routes.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Bus #</label>
+              <input
+                type="number"
+                min={1}
+                value={busNumber}
+                onChange={(e) => setBusNumber(e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+              />
+            </div>
+          </div>
+
+          {/* Date, Times, Duration */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Date</label>
+              <input
+                type="date"
+                required
+                value={travelDate}
+                onChange={(e) => setTravelDate(e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Departure</label>
+              <input
+                type="time"
+                required
+                value={departureTime}
+                onChange={(e) => handleTimeChange('dep', e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Arrival</label>
+              <input
+                type="time"
+                required
+                value={arrivalTime}
+                onChange={(e) => handleTimeChange('arr', e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Duration</label>
+              <input
+                type="text"
+                value={durationLabel}
+                onChange={(e) => setDurationLabel(e.target.value)}
+                placeholder="1h 30m"
+                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[13px]"
+              />
+            </div>
+          </div>
+
+          {/* Agency, Vehicle, Boarding Point */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Vehicle Type
+              </label>
+              <input
+                type="text"
+                required
+                value={vehicleType}
+                onChange={(e) => setVehicleType(e.target.value)}
+                placeholder="13-Seater AC Urbania"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Agency Name
+              </label>
+              <input
+                type="text"
+                required
+                value={agencyName}
+                onChange={(e) => setAgencyName(e.target.value)}
+                placeholder="Rishi Travels"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Boarding Point
+              </label>
+              <input
+                type="text"
+                required
+                value={boardingPoint}
+                onChange={(e) => setBoardingPoint(e.target.value)}
+                placeholder="BPHC Main Gate"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[13.5px]"
+              >
+                {BUS_STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Capacity, Fare, Confirm % */}
+          <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3.5 space-y-3">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                  Seat Capacity
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={80}
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                  Dynamic Fare (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={fare}
+                  onChange={(e) => setFare(e.target.value)}
+                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                  Confirm %
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={confirmPct}
+                  onChange={(e) => setConfirmPct(e.target.value)}
+                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-semibold text-[#78756C] mr-1">Presets:</span>
+              {CAPACITY_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setCapacity(preset)}
+                  className={`rounded-full px-2.5 py-0.5 font-mono-tabular text-[11.5px] font-semibold border transition cursor-pointer ${
+                    Number(capacity) === preset
+                      ? 'bg-[#141413] text-white border-[#141413]'
+                      : 'bg-white text-[#5C5A52] border-[#DFDDD4]'
+                  }`}
+                >
+                  {preset}-seater
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Feature Tags */}
+          <div>
+            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1.5">
+              Feature Tags
+            </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {Array.from(new Set([...DEFAULT_FEATURE_TAGS, ...features])).map((tag) => {
+                const active = features.includes(tag)
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleFeature(tag)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#141413] text-white border-[#141413]'
+                        : 'bg-[#FAF9F5] text-[#5C5A52] border-[#DFDDD4]'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={customFeature}
+                onChange={(e) => setCustomFeature(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addCustomFeature()
+                  }
+                }}
+                placeholder="Add custom tag (e.g. Water Bottle)"
+                className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-1.5 text-[13px]"
+              />
+              <button
+                type="button"
+                onClick={addCustomFeature}
+                className="rounded-xl border border-[#DFDDD4] bg-[#F6F5F0] hover:bg-[#ECEAE3] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+
+          {/* Driver Details */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Driver Name
+              </label>
+              <input
+                type="text"
+                value={driverName}
+                onChange={(e) => setDriverName(e.target.value)}
+                placeholder="Rajesh"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Driver Phone
+              </label>
+              <input
+                type="tel"
+                value={driverPhone}
+                onChange={(e) => setDriverPhone(e.target.value)}
+                placeholder="+91 98480 12345"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Bus Plate
+              </label>
+              <input
+                type="text"
+                value={busPlate}
+                onChange={(e) => setBusPlate(e.target.value.toUpperCase())}
+                placeholder="TS07 UA 4821"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] uppercase"
+              />
+            </div>
+          </div>
+
+          {/* Multi-Photo Upload to bus-media */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[12px] font-semibold text-[#4A4842] flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5" />
+                <span>Bus Photos ({photos.length})</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] hover:bg-[#D9EFE2] border border-[#B8DFCD] text-[#0F6E4A] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
+                {uploading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Uploading...</span>
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Upload Photos</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploading}
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {photos.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {photos.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative aspect-[16/10] rounded-xl overflow-hidden border border-[#E4E2DA] bg-[#F6F5F0]"
+                  >
+                    <img src={url} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/70 hover:bg-[#C93B3B] text-white transition cursor-pointer"
+                      aria-label="Remove photo"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[12px] text-[#8A877E] rounded-xl border border-dashed border-[#DFDDD4] p-3 text-center">
+                Upload 3 real exterior &amp; interior photos directly to Supabase Storage (<code className="font-mono-tabular">bus-media</code>).
+              </p>
+            )}
+          </div>
+
+          <div className="pt-2 flex justify-end gap-2 border-t border-[#EFECE4]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{isEdit ? 'Save Changes' : 'Create Bus'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

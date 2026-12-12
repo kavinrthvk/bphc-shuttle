@@ -1,0 +1,439 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Bus, Calendar, MessageCircle, RefreshCw, Shield } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import { formatDateShort, formatDateWithDay, parseTimeToMinutes } from '../lib/format'
+import TopBar from '../components/TopBar'
+import BusCard from '../components/BusCard'
+import BookingModal from '../components/BookingModal'
+import WaitlistModal from '../components/WaitlistModal'
+import PhotoLightbox from '../components/PhotoLightbox'
+
+const FALLBACK_DATES = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']
+
+export default function HomePage() {
+  const { user, isAdmin, openAuthPrompt, consumePendingAction } = useAuth()
+
+  const [routes, setRoutes] = useState([])
+  const [buses, setBuses] = useState([])
+  const [statsMap, setStatsMap] = useState({})
+  const [config, setConfig] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+
+  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [selectedDate, setSelectedDate] = useState('')
+
+  const [bookingTarget, setBookingTarget] = useState(null)
+  const [waitlistTarget, setWaitlistTarget] = useState(null)
+  const [lightbox, setLightbox] = useState({ photos: [], index: 0, title: '' })
+
+  const fetchData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
+    else setRefreshing(true)
+    setError('')
+
+    try {
+      const [routesRes, busesRes, statsRes, configRes] = await Promise.all([
+        supabase
+          .from('shuttle_routes')
+          .select('*')
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('shuttle_buses')
+          .select('*')
+          .in('status', ['open', 'confirmed', 'full'])
+          .order('travel_date', { ascending: true })
+          .order('departure_time', { ascending: true })
+          .order('bus_number', { ascending: true }),
+        supabase.rpc('get_live_bus_stats'),
+        supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
+      ])
+
+      if (routesRes.error) throw routesRes.error
+      if (busesRes.error) throw busesRes.error
+
+      const nextRoutes = routesRes.data || []
+      const nextBuses = busesRes.data || []
+      const nextStats = {}
+      if (!statsRes.error && Array.isArray(statsRes.data)) {
+        for (const row of statsRes.data) {
+          nextStats[row.bus_id] = row
+        }
+      }
+
+      setRoutes(nextRoutes)
+      setBuses(nextBuses)
+      setStatsMap(nextStats)
+      if (!configRes.error && configRes.data) {
+        setConfig(configRes.data)
+      }
+
+      setSelectedRouteId((prev) => {
+        if (prev && nextRoutes.some((r) => r.id === prev)) return prev
+        const airport = nextRoutes.find((r) => r.id === 'airport')
+        return airport?.id || nextRoutes[0]?.id || ''
+      })
+    } catch (err) {
+      setError(err?.message || 'Could not load shuttles. Please refresh.')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  // Subscribe to realtime updates so seat-dot counts stay live
+  useEffect(() => {
+    const channel = supabase
+      .channel('bphc-live-shuttles')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_buses' }, () => {
+        fetchData({ silent: true })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_bookings' }, () => {
+        fetchData({ silent: true })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_waitlist' }, () => {
+        fetchData({ silent: true })
+      })
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [fetchData])
+
+  // Dynamically build available dates from shuttle_buses (fallback to Dec 15–18 if none seeded yet)
+  const availableDates = useMemo(() => {
+    const unique = Array.from(
+      new Set(buses.map((b) => b.travel_date).filter(Boolean))
+    ).sort()
+    return unique.length > 0 ? unique : FALLBACK_DATES
+  }, [buses])
+
+  useEffect(() => {
+    if (!availableDates.length) return
+    setSelectedDate((prev) => {
+      if (prev && availableDates.includes(prev)) return prev
+      // Prefer a date that actually has buses for the selected route
+      const routeBusDate = buses.find((b) => b.route_id === selectedRouteId)?.travel_date
+      return routeBusDate || availableDates[0]
+    })
+  }, [availableDates, buses, selectedRouteId])
+
+  // Resume pending booking/waitlist modal right after Google OAuth redirect
+  useEffect(() => {
+    if (!user || loading || !buses.length) return
+    const pending = consumePendingAction()
+    if (!pending) return
+
+    if (pending.action === 'book' && pending.busId) {
+      const targetBus = buses.find((b) => b.id === pending.busId)
+      if (targetBus) {
+        const targetRoute = routes.find((r) => r.id === targetBus.route_id)
+        setSelectedRouteId(targetBus.route_id)
+        setSelectedDate(targetBus.travel_date)
+        setBookingTarget({ bus: targetBus, route: targetRoute })
+      }
+    } else if (pending.action === 'waitlist' && pending.busId) {
+      const targetBus = buses.find((b) => b.id === pending.busId)
+      if (targetBus) {
+        const targetRoute = routes.find((r) => r.id === targetBus.route_id)
+        setSelectedRouteId(targetBus.route_id)
+        setSelectedDate(targetBus.travel_date)
+        setWaitlistTarget({ bus: targetBus, route: targetRoute })
+      }
+    }
+  }, [user, loading, buses, routes, consumePendingAction])
+
+  const totalBooked = useMemo(() => {
+    return Object.values(statsMap).reduce(
+      (sum, row) => sum + Number(row?.booked_count || 0),
+      0
+    )
+  }, [statsMap])
+
+  const activeRoute = useMemo(
+    () => routes.find((r) => r.id === selectedRouteId) || routes[0] || null,
+    [routes, selectedRouteId]
+  )
+
+  const visibleBuses = useMemo(() => {
+    return buses
+      .filter((b) => {
+        const routeMatch = !selectedRouteId || b.route_id === selectedRouteId
+        const dateMatch = !selectedDate || b.travel_date === selectedDate
+        return routeMatch && dateMatch
+      })
+      .sort((a, b) => {
+        const ta = parseTimeToMinutes(a.departure_time) ?? 0
+        const tb = parseTimeToMinutes(b.departure_time) ?? 0
+        if (ta !== tb) return ta - tb
+        return Number(a.bus_number || 1) - Number(b.bus_number || 1)
+      })
+  }, [buses, selectedRouteId, selectedDate])
+
+  const handleBookClick = (bus, route) => {
+    if (!user) {
+      openAuthPrompt(
+        'Sign in with your BITS Hyderabad Google account to book your seat.',
+        { action: 'book', busId: bus.id },
+        '/'
+      )
+      return
+    }
+    setBookingTarget({ bus, route })
+  }
+
+  const handleWaitlistClick = (bus, route) => {
+    if (!user) {
+      openAuthPrompt(
+        'Sign in with your BITS Hyderabad Google account to join the waitlist.',
+        { action: 'waitlist', busId: bus.id },
+        '/'
+      )
+      return
+    }
+    setWaitlistTarget({ bus, route })
+  }
+
+  return (
+    <div className="min-h-dvh bg-[#F6F5F0] text-[#141413] flex flex-col">
+      <TopBar totalBooked={totalBooked} />
+
+      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-12">
+        {/* Route Selector Segmented Control (Mockup #1) */}
+        {routes.length > 0 && (
+          <nav
+            aria-label="Shuttle routes"
+            className="bg-[#ECEAE3] p-1 rounded-full flex items-center gap-1 overflow-x-auto no-scrollbar"
+          >
+            {routes.map((route) => {
+              const active = route.id === selectedRouteId
+              return (
+                <button
+                  key={route.id}
+                  id={`route-tab-${route.id}`}
+                  type="button"
+                  onClick={() => setSelectedRouteId(route.id)}
+                  className={`flex-auto rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? 'bg-[#141413] text-white shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
+                      : 'text-[#5C5A52] hover:text-[#141413]'
+                  }`}
+                >
+                  {route.name}
+                </button>
+              )
+            })}
+          </nav>
+        )}
+
+        {/* Active Route Subtitle + Live Refresh */}
+        {activeRoute && (
+          <div className="mt-3 flex items-center justify-between gap-2 px-0.5">
+            <p className="text-[12px] text-[#6B6860] truncate">
+              <span className="font-mono-tabular font-semibold text-[#141413]">
+                BPHC → {activeRoute.code}
+              </span>
+              {activeRoute.subtitle ? ` · ${activeRoute.subtitle}` : ''}
+              {Array.isArray(activeRoute.stops) && activeRoute.stops.length > 1
+                ? ` · ${activeRoute.stops.length} drops`
+                : ''}
+            </p>
+            <button
+              type="button"
+              onClick={() => fetchData({ silent: true })}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] hover:text-[#141413] transition cursor-pointer shrink-0"
+              aria-label="Refresh live seats"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Live</span>
+            </button>
+          </div>
+        )}
+
+        {/* Date Pill Selector (Mockup #1) */}
+        <div
+          className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+          role="tablist"
+          aria-label="Departure dates"
+        >
+          {availableDates.map((isoDate) => {
+            const active = isoDate === selectedDate
+            return (
+              <button
+                key={isoDate}
+                id={`date-pill-${isoDate}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedDate(isoDate)}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition cursor-pointer ${
+                  active
+                    ? 'bg-white border-[1.5px] border-[#0F6E4A] text-[#141413] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
+                    : 'bg-[#FAF9F5] border border-[#E4E2DA] text-[#6B6860] font-medium hover:border-[#CBC8BC] hover:text-[#141413]'
+                }`}
+              >
+                {active && <span className="w-2 h-2 rounded-full bg-[#0F6E4A]" />}
+                <span>{active ? formatDateWithDay(isoDate) : formatDateShort(isoDate)}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Error banner */}
+        {error && (
+          <div className="mt-4 rounded-2xl bg-[#FDECEC] border border-[#F2C2C2] p-4 text-[13.5px] text-[#B91C1C] flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => fetchData()}
+              className="shrink-0 font-semibold underline cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* Bus List */}
+        <section className="mt-4 space-y-4" aria-label="Available shuttles">
+          {loading ? (
+            [1, 2].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-[20px] border border-[#E4E2DA] p-5 space-y-4 animate-pulse"
+              >
+                <div className="flex justify-between items-center">
+                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3]" />
+                  <div className="h-5 w-16 rounded-full bg-[#F6F5F0]" />
+                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3]" />
+                </div>
+                <div className="h-4 w-56 rounded bg-[#ECEAE3]" />
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
+                </div>
+                <div className="h-3 w-full rounded-full bg-[#F0EEE7]" />
+                <div className="pt-3 border-t border-dashed border-[#E4E2DA] flex justify-between items-center">
+                  <div className="h-7 w-16 rounded bg-[#ECEAE3]" />
+                  <div className="h-10 w-32 rounded-xl bg-[#ECEAE3]" />
+                </div>
+              </div>
+            ))
+          ) : visibleBuses.length > 0 ? (
+            visibleBuses.map((bus) => (
+              <BusCard
+                key={bus.id}
+                bus={bus}
+                route={activeRoute}
+                stats={statsMap[bus.id]}
+                onBook={handleBookClick}
+                onWaitlist={handleWaitlistClick}
+                onOpenPhotos={(photos, index, title) =>
+                  setLightbox({ photos, index, title })
+                }
+              />
+            ))
+          ) : (
+            <div className="bg-white rounded-[20px] border border-[#E4E2DA] p-7 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] border border-[#E4E2DA] text-[#6B6860] mx-auto flex items-center justify-center">
+                {buses.length === 0 ? (
+                  <Bus className="w-6 h-6" />
+                ) : (
+                  <Calendar className="w-6 h-6" />
+                )}
+              </div>
+              <h2 className="mt-3.5 text-[16px] font-bold text-[#141413]">
+                No shuttles scheduled for {formatDateShort(selectedDate)}
+              </h2>
+              <p className="mt-1.5 text-[13.5px] text-[#6B6860] max-w-sm mx-auto leading-relaxed">
+                {buses.length === 0
+                  ? 'Winter Break shuttle slots will appear here as soon as organizers publish them.'
+                  : `Try picking another departure date or switching to another route tab.`}
+              </p>
+
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] text-white text-[13px] font-semibold px-4 py-2.5 transition"
+                >
+                  <Shield className="w-3.5 h-3.5 text-[#34D399]" />
+                  <span>Open Admin Portal to Add Buses</span>
+                </Link>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Subtle Transit Policy & Support Footer */}
+        <footer className="mt-8 pt-5 border-t border-[#E4E2DA] text-[12px] text-[#78756C] space-y-2">
+          {config?.refund_policy && (
+            <p className="leading-relaxed">
+              <span className="font-semibold text-[#5C5A52]">Policy:</span> {config.refund_policy}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="font-mono-tabular text-[11px] uppercase tracking-wider">
+              BPHC Winter Break Transit
+            </span>
+            {config?.support_whatsapp && (
+              <a
+                href={
+                  config.support_whatsapp.startsWith('http')
+                    ? config.support_whatsapp
+                    : `https://wa.me/${config.support_whatsapp.replace(/\D/g, '')}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#0F6E4A] hover:underline"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp Support</span>
+              </a>
+            )}
+          </div>
+        </footer>
+      </main>
+
+      {/* Modals */}
+      {bookingTarget && (
+        <BookingModal
+          bus={bookingTarget.bus}
+          route={bookingTarget.route}
+          config={config}
+          onClose={() => setBookingTarget(null)}
+          onBooked={() => fetchData({ silent: true })}
+        />
+      )}
+
+      {waitlistTarget && (
+        <WaitlistModal
+          bus={waitlistTarget.bus}
+          route={waitlistTarget.route}
+          config={config}
+          onClose={() => setWaitlistTarget(null)}
+          onJoined={() => fetchData({ silent: true })}
+        />
+      )}
+
+      {lightbox.photos.length > 0 && (
+        <PhotoLightbox
+          photos={lightbox.photos}
+          index={lightbox.index}
+          title={lightbox.title}
+          onChangeIndex={(idx) => setLightbox((prev) => ({ ...prev, index: idx }))}
+          onClose={() => setLightbox({ photos: [], index: 0, title: '' })}
+        />
+      )}
+    </div>
+  )
+}

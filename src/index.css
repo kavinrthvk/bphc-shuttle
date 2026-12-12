@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper: #F6F5F0;
+  --color-paper-deep: #ECEAE3;
+  --color-card: #FFFFFF;
+  --color-border: #E4E2DA;
+  --color-ink: #141413;
+  --color-muted: #6B6860;
+  --color-emerald: #0F6E4A;
+  --color-emerald-soft: #E8F5EE;
+  --color-amber: #D97706;
+  --color-amber-soft: #FEF3E2;
+  --color-danger: #C93B3B;
+  --color-danger-soft: #FDECEC;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F6F5F0;
+    color: #141413;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #F6F5F0;
+    color: #141413;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ticket perforated divider with semicircular side cutouts */
+.ticket-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin-left: -1px;
+  margin-right: -1px;
+}
+
+.ticket-divider::before,
+.ticket-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: #F6F5F0;
+  border: 1px solid #E4E2DA;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.ticket-divider::before {
+  left: -11px;
+}
+
+.ticket-divider::after {
+  right: -11px;
+}
+
+.ticket-divider-line {
+  width: 100%;
+  border-top: 1.5px dashed #DFDDD4;
+  margin: 0 14px;
+}
+
+/* Hide scrollbars cleanly for horizontal pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle viewfinder corners for QR pass code (Mockup #2) */
+.qr-frame {
+  position: relative;
+  padding: 8px;
+}
+.qr-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: #141413;
+  border-style: solid;
+  pointer-events: none;
+}
+.qr-corner-tl {
+  top: 0;
+  left: 0;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 4px;
+}
+.qr-corner-tr {
+  top: 0;
+  right: 0;
+  border-width: 2px 2px 0 0;
+  border-top-right-radius: 4px;
+}
+.qr-corner-bl {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 4px;
+}
+.qr-corner-br {
+  bottom: 0;
+  right: 0;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 4px;
+}

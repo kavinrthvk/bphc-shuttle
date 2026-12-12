@@ -1,0 +1,651 @@
+import { useEffect, useState } from 'react'
+import {
+  ImagePlus,
+  Loader2,
+  Plus,
+  Save,
+  Shield,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react'
+import { supabase, uploadToBusMedia } from '../../lib/supabase'
+import { useAuth } from '../../context/AuthContext'
+import { BITS_DOMAIN, isBitsEmail } from '../../lib/format'
+
+export default function SettingsTeamTab({
+  config,
+  routes,
+  admins,
+  onReload,
+  onToast,
+}) {
+  const { user } = useAuth()
+
+  // Config state
+  const [upiId, setUpiId] = useState(config?.upi_id || '')
+  const [qrUrl, setQrUrl] = useState(config?.qr_url || '')
+  const [waitlistWhatsappUrl, setWaitlistWhatsappUrl] = useState(
+    config?.waitlist_whatsapp_url || ''
+  )
+  const [supportWhatsapp, setSupportWhatsapp] = useState(config?.support_whatsapp || '')
+  const [refundPolicy, setRefundPolicy] = useState(config?.refund_policy || '')
+  const [savingConfig, setSavingConfig] = useState(false)
+  const [uploadingQr, setUploadingQr] = useState(false)
+
+  // Route editor state
+  const [routeModal, setRouteModal] = useState(null) // null | 'new' | routeObj
+
+  // Admin team state
+  const [newAdminEmail, setNewAdminEmail] = useState('')
+  const [addingAdmin, setAddingAdmin] = useState(false)
+  const [removingAdmin, setRemovingAdmin] = useState('')
+
+  useEffect(() => {
+    if (!config) return
+    setUpiId(config.upi_id || '')
+    setQrUrl(config.qr_url || '')
+    setWaitlistWhatsappUrl(config.waitlist_whatsapp_url || '')
+    setSupportWhatsapp(config.support_whatsapp || '')
+    setRefundPolicy(config.refund_policy || '')
+  }, [config])
+
+  const handleQrUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingQr(true)
+    try {
+      const publicUrl = await uploadToBusMedia(file, 'qr')
+      setQrUrl(publicUrl)
+      onToast('UPI QR uploaded — click Save Settings to publish')
+    } catch (err) {
+      onToast(err?.message || 'Failed to upload QR image', 'error')
+    } finally {
+      setUploadingQr(false)
+      e.target.value = ''
+    }
+  }
+
+  const handleSaveConfig = async (e) => {
+    e.preventDefault()
+    setSavingConfig(true)
+    try {
+      const { error } = await supabase.from('shuttle_config').upsert({
+        id: 1,
+        upi_id: upiId.trim(),
+        qr_url: qrUrl.trim(),
+        waitlist_whatsapp_url: waitlistWhatsappUrl.trim(),
+        support_whatsapp: supportWhatsapp.trim(),
+        refund_policy: refundPolicy.trim(),
+        updated_at: new Date().toISOString(),
+      })
+      if (error) throw error
+      onToast('Shuttle settings saved')
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not save settings', 'error')
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
+  const handleAddAdmin = async (e) => {
+    e.preventDefault()
+    const clean = newAdminEmail.trim().toLowerCase()
+    if (!isBitsEmail(clean)) {
+      onToast(`Admin email must end with @${BITS_DOMAIN}`, 'error')
+      return
+    }
+    setAddingAdmin(true)
+    try {
+      const { error } = await supabase.from('admin_users').insert({
+        email: clean,
+        added_by: user?.email || null,
+      })
+      if (error) throw error
+      setNewAdminEmail('')
+      onToast(`Added ${clean} as admin`)
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not add admin', 'error')
+    } finally {
+      setAddingAdmin(false)
+    }
+  }
+
+  const handleRemoveAdmin = async (email) => {
+    if (admins.length <= 1) {
+      onToast('At least one admin must remain', 'error')
+      return
+    }
+    if (email.toLowerCase() === user?.email?.toLowerCase()) {
+      onToast('You cannot remove your own active admin account here', 'error')
+      return
+    }
+    setRemovingAdmin(email)
+    try {
+      const { error } = await supabase.from('admin_users').delete().eq('email', email)
+      if (error) throw error
+      onToast(`Removed ${email} from admins`)
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not remove admin', 'error')
+    } finally {
+      setRemovingAdmin('')
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* 1. Payment, WhatsApp & Policy Config */}
+      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3]">
+          <h3 className="font-bold text-[15px] text-[#141413]">
+            UPI Payment, WhatsApp &amp; Refund Policy
+          </h3>
+          <p className="text-[12px] text-[#6B6860]">
+            Updates live across the booking modal, waitlist screen, and footer.
+          </p>
+        </div>
+
+        <form onSubmit={handleSaveConfig} className="p-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                UPI ID
+              </label>
+              <input
+                type="text"
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="bphcshuttle@upi"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Support WhatsApp (number or link)
+              </label>
+              <input
+                type="text"
+                value={supportWhatsapp}
+                onChange={(e) => setSupportWhatsapp(e.target.value)}
+                placeholder="919876543210 or https://wa.me/..."
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              Waitlist WhatsApp Group Invite Link
+            </label>
+            <input
+              type="url"
+              value={waitlistWhatsappUrl}
+              onChange={(e) => setWaitlistWhatsappUrl(e.target.value)}
+              placeholder="https://chat.whatsapp.com/..."
+              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+            />
+          </div>
+
+          {/* UPI QR Upload */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[12px] font-semibold text-[#4A4842]">
+                Custom UPI QR Image (optional — auto-generates from UPI ID if blank)
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] hover:bg-[#D9EFE2] border border-[#B8DFCD] text-[#0F6E4A] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
+                {uploadingQr ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ImagePlus className="w-3.5 h-3.5" />
+                )}
+                <span>{uploadingQr ? 'Uploading...' : 'Upload QR'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingQr}
+                  onChange={handleQrUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {qrUrl && (
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F6F5F0] border border-[#E4E2DA]">
+                <img
+                  src={qrUrl}
+                  alt="Uploaded UPI QR"
+                  className="w-16 h-16 rounded-lg object-contain bg-white border border-[#E4E2DA]"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono-tabular text-[11.5px] text-[#5C5A52] truncate">
+                    {qrUrl}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQrUrl('')}
+                    className="mt-1 text-[12px] font-semibold text-[#C93B3B] hover:underline cursor-pointer"
+                  >
+                    Remove custom QR (use auto-generated)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              Confirmation &amp; Refund Policy
+            </label>
+            <textarea
+              rows={3}
+              value={refundPolicy}
+              onChange={(e) => setRefundPolicy(e.target.value)}
+              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px] leading-relaxed"
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingConfig}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13.5px] px-5 py-2.5 transition cursor-pointer"
+            >
+              {savingConfig ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>Save Settings</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* 2. Routes & Drop Stops */}
+      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3] flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-[15px] text-[#141413]">Routes &amp; Drop Stops</h3>
+            <p className="text-[12px] text-[#6B6860]">
+              Controls route tabs on the home page and drop-stop options in booking.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRouteModal('new')}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white text-[12.5px] font-semibold px-3 py-1.5 transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Route</span>
+          </button>
+        </div>
+
+        <div className="divide-y divide-[#F1EFE8]">
+          {routes.map((route) => (
+            <div key={route.id} className="p-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-[14.5px] text-[#141413]">{route.name}</span>
+                  <span className="font-mono-tabular text-[11px] font-bold bg-[#F6F5F0] border border-[#E4E2DA] px-2 py-0.5 rounded">
+                    BPHC → {route.code}
+                  </span>
+                  {!route.is_active && (
+                    <span className="font-mono-tabular text-[10.5px] uppercase text-[#B91C1C] bg-[#FDECEC] px-2 py-0.5 rounded-full">
+                      Hidden
+                    </span>
+                  )}
+                </div>
+                {route.subtitle && (
+                  <p className="text-[12.5px] text-[#6B6860] mt-0.5">{route.subtitle}</p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(route.stops || []).map((s) => (
+                    <span
+                      key={s}
+                      className="rounded-full bg-[#FAF9F5] border border-[#E4E2DA] px-2.5 py-0.5 text-[11.5px] text-[#4A4842]"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setRouteModal(route)}
+                className="shrink-0 rounded-xl border border-[#DFDDD4] bg-white hover:border-[#141413] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] cursor-pointer"
+              >
+                Edit
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Manage Admins */}
+      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3]">
+          <h3 className="font-bold text-[15px] text-[#141413] flex items-center gap-1.5">
+            <Shield className="w-4 h-4 text-[#0F6E4A]" />
+            <span>Organizer Team (admin_users)</span>
+          </h3>
+          <p className="text-[12px] text-[#6B6860]">
+            Only <span className="font-mono-tabular">@{BITS_DOMAIN}</span> accounts listed here can access `/admin`.
+          </p>
+        </div>
+
+        <div className="p-4 space-y-3">
+          <form onSubmit={handleAddAdmin} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="email"
+              required
+              value={newAdminEmail}
+              onChange={(e) => setNewAdminEmail(e.target.value)}
+              placeholder={`organizer@${BITS_DOMAIN}`}
+              className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+            />
+            <button
+              type="submit"
+              disabled={addingAdmin}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+            >
+              {addingAdmin ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UserPlus className="w-4 h-4" />
+              )}
+              <span>Add Admin</span>
+            </button>
+          </form>
+
+          <div className="divide-y divide-[#F1EFE8] border border-[#ECEAE3] rounded-xl overflow-hidden">
+            {admins.map((adm) => {
+              const isSelf = adm.email?.toLowerCase() === user?.email?.toLowerCase()
+              return (
+                <div
+                  key={adm.email}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white text-[13px]"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono-tabular font-semibold text-[#141413] truncate">
+                      {adm.email}
+                      {isSelf && (
+                        <span className="ml-2 font-sans text-[10.5px] font-semibold bg-[#E8F5EE] text-[#0F6E4A] px-2 py-0.5 rounded-full">
+                          You
+                        </span>
+                      )}
+                    </p>
+                    {adm.added_by && (
+                      <p className="text-[11px] text-[#8A877E]">Added by {adm.added_by}</p>
+                    )}
+                  </div>
+
+                  {!isSelf && (
+                    <button
+                      type="button"
+                      disabled={removingAdmin === adm.email}
+                      onClick={() => handleRemoveAdmin(adm.email)}
+                      className="p-1.5 rounded-lg text-[#8A877E] hover:text-[#C93B3B] hover:bg-[#FDECEC] transition cursor-pointer"
+                      aria-label={`Remove ${adm.email}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {routeModal && (
+        <RouteEditorModal
+          route={routeModal === 'new' ? null : routeModal}
+          nextOrder={routes.length + 1}
+          onClose={() => setRouteModal(null)}
+          onSaved={async (msg) => {
+            setRouteModal(null)
+            onToast(msg)
+            await onReload()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
+  const isEdit = Boolean(route?.id)
+  const [id, setId] = useState(route?.id || '')
+  const [code, setCode] = useState(route?.code || '')
+  const [name, setName] = useState(route?.name || '')
+  const [subtitle, setSubtitle] = useState(route?.subtitle || '')
+  const [sortOrder, setSortOrder] = useState(route?.sort_order ?? nextOrder)
+  const [isActive, setIsActive] = useState(route?.is_active ?? true)
+  const [stops, setStops] = useState(Array.isArray(route?.stops) ? route.stops : [])
+  const [newStop, setNewStop] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const addStop = () => {
+    const clean = newStop.trim()
+    if (!clean) return
+    if (!stops.includes(clean)) setStops((prev) => [...prev, clean])
+    setNewStop('')
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    const cleanId = (isEdit ? route.id : id || name)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]/g, '-')
+    if (!cleanId || !name.trim() || !code.trim()) {
+      setError('Route ID, Name, and Code are required.')
+      return
+    }
+    if (stops.length === 0) {
+      setError('Add at least one drop stop.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const payload = {
+        id: cleanId,
+        code: code.trim().toUpperCase(),
+        name: name.trim(),
+        subtitle: subtitle.trim(),
+        stops,
+        sort_order: Number(sortOrder) || 1,
+        is_active: isActive,
+      }
+      const { error: err } = await supabase.from('shuttle_routes').upsert(payload)
+      if (err) throw err
+      await onSaved(isEdit ? `Updated route ${payload.name}` : `Added route ${payload.name}`)
+    } catch (err) {
+      setError(err?.message || 'Failed to save route.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-[440px] bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between">
+          <h3 className="text-[17px] font-bold text-[#141413]">
+            {isEdit ? `Edit Route: ${route.name}` : 'Add Shuttle Route'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 space-y-3.5">
+          {error && (
+            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3 py-2 text-[12.5px] text-[#B91C1C]">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Route Slug ID
+              </label>
+              <input
+                type="text"
+                required
+                disabled={isEdit}
+                value={id}
+                onChange={(e) => setId(e.target.value)}
+                placeholder="gachibowli"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] disabled:bg-[#F6F5F0]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Pass Code (3–4 chars)
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="HYD"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] uppercase"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              Display Name
+            </label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="RGIA Airport"
+              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                Subtitle
+              </label>
+              <input
+                type="text"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="Direct via ORR"
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Order</label>
+              <input
+                type="number"
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value)}
+                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1.5">
+              Drop Stops
+            </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {stops.map((s) => (
+                <span
+                  key={s}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#F6F5F0] border border-[#DFDDD4] px-2.5 py-1 text-[12px] text-[#141413]"
+                >
+                  <span>{s}</span>
+                  <button
+                    type="button"
+                    onClick={() => setStops((prev) => prev.filter((item) => item !== s))}
+                    className="text-[#78756C] hover:text-[#C93B3B] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newStop}
+                onChange={(e) => setNewStop(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addStop()
+                  }
+                }}
+                placeholder="Add stop (e.g. Secunderabad Jn (SC))"
+                className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-1.5 text-[13px]"
+              />
+              <button
+                type="button"
+                onClick={addStop}
+                className="rounded-xl border border-[#DFDDD4] bg-[#F6F5F0] hover:bg-[#ECEAE3] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-[13px] font-medium text-[#141413] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="h-4 w-4 accent-[#0F6E4A]"
+            />
+            <span>Active (visible to students)</span>
+          </label>
+
+          <div className="pt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] text-white font-semibold text-[13.5px] px-5 py-2 cursor-pointer"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save Route</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
