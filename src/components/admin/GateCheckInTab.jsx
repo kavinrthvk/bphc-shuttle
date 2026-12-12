@@ -127,7 +127,6 @@ export default function GateCheckInTab({
 
       setScanningLookup(true)
       try {
-        // Fetch live row from Supabase so concurrent scanners across phones stay accurate
         let booking = null
         const byPassCode = await supabase
           .from('shuttle_bookings')
@@ -145,7 +144,6 @@ export default function GateCheckInTab({
             .maybeSingle()
           if (!byId.error && byId.data) booking = byId.data
         } else {
-          // Allow typing BITS ID directly into quick-check
           const byBits = await supabase
             .from('shuttle_bookings')
             .select(CHECKIN_SELECT)
@@ -157,7 +155,6 @@ export default function GateCheckInTab({
           if (!byBits.error && byBits.data) {
             booking = byBits.data
           } else {
-            // Check across all buses by BITS ID so wrong-bus warning triggers
             const byBitsAny = await supabase
               .from('shuttle_bookings')
               .select(CHECKIN_SELECT)
@@ -186,7 +183,6 @@ export default function GateCheckInTab({
         const busNum = bookedBus?.bus_number || 1
         const seatLabel = padTwo(booking.seat_number)
 
-        // 1. Check payment verification status
         if (!isVerified) {
           vibrateFeedback([120, 60, 120])
           setScanResult({
@@ -197,7 +193,6 @@ export default function GateCheckInTab({
           return
         }
 
-        // 2. Check wrong bus/time mismatch
         if (booking.bus_id !== selectedBusId) {
           vibrateFeedback([120, 60, 120])
           const bookedDate = bookedBus ? formatDateShort(bookedBus.travel_date) : 'Unknown Date'
@@ -210,7 +205,6 @@ export default function GateCheckInTab({
           return
         }
 
-        // 3. Check duplicate / already boarded
         if (booking.boarded || justBoardedIdsRef.current.has(booking.id)) {
           vibrateFeedback([120, 60, 120])
           setScanResult({
@@ -225,7 +219,6 @@ export default function GateCheckInTab({
           throw new Error('This booking does not have a pass code assigned yet.')
         }
 
-        // 4. Verified + matches selected bus + not boarded -> mark_boarded RPC
         const { error: rpcErr } = await supabase.rpc('mark_boarded', {
           p_pass_code: booking.pass_code,
           p_boarded: true,
@@ -351,7 +344,7 @@ export default function GateCheckInTab({
 
   if (buses.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center text-[13.5px] text-[#6B6860]">
+      <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center text-[13.5px] text-[#6B6860] dark:text-[#9C9990]">
         No bus slots scheduled yet for Main Gate check-in.
       </div>
     )
@@ -360,9 +353,9 @@ export default function GateCheckInTab({
   return (
     <div className="space-y-4">
       {/* Selector, Scanner Toggle, Manual Search & Role-Gated Export Bar */}
-      <div className="bg-white rounded-2xl border border-[#E4E2DA] p-4 space-y-3">
+      <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-4 space-y-3">
         <div>
-          <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#78756C] mb-1.5">
+          <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] mb-1.5">
             Select Bus for Main Gate Check-In
           </label>
           <select
@@ -371,7 +364,7 @@ export default function GateCheckInTab({
               setSelectedBusId(e.target.value)
               setScanResult(null)
             }}
-            className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] px-3 py-2.5 text-[13.5px] font-semibold text-[#141413] focus:outline-none focus:bg-white focus:border-[#141413]"
+            className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] px-3 py-2.5 text-[13.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
           >
             {buses.map((b) => (
               <option key={b.id} value={b.id}>
@@ -384,14 +377,14 @@ export default function GateCheckInTab({
 
         {/* Boarding Progress + Export Controls (Owner & Ops only) */}
         {selectedBus && (
-          <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78756C]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78756C] dark:text-[#9C9990]">
                 Gate Check-In Progress
               </p>
-              <p className="font-mono-tabular text-[18px] font-bold text-[#141413] mt-0.5">
+              <p className="font-mono-tabular text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-0.5">
                 {boardedCount} / {manifest.length}{' '}
-                <span className="text-[12.5px] font-sans font-medium text-[#6B6860]">
+                <span className="text-[12.5px] font-sans font-medium text-[#6B6860] dark:text-[#9C9990]">
                   boarded
                 </span>
               </p>
@@ -403,7 +396,7 @@ export default function GateCheckInTab({
                   type="button"
                   onClick={handleExportCsv}
                   disabled={manifest.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#DFDDD4] hover:border-[#141413] disabled:opacity-40 text-[#141413] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] disabled:opacity-40 text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export CSV</span>
@@ -412,7 +405,7 @@ export default function GateCheckInTab({
                   type="button"
                   onClick={handleCopyWhatsAppManifest}
                   disabled={manifest.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-40 text-white font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-40 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Copy WhatsApp Manifest</span>
@@ -431,7 +424,7 @@ export default function GateCheckInTab({
             className={`shrink-0 inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-[13.5px] px-4 py-2.5 transition cursor-pointer ${
               scannerOpen
                 ? 'bg-[#C93B3B] hover:bg-[#A92F2F] text-white'
-                : 'bg-[#141413] hover:bg-[#262624] text-white'
+                : 'bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413]'
             }`}
           >
             {scannerOpen ? (
@@ -441,7 +434,7 @@ export default function GateCheckInTab({
               </>
             ) : (
               <>
-                <Camera className="w-4 h-4 text-[#34D399]" />
+                <Camera className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A]" />
                 <span>Scan Boarding Pass QR</span>
               </>
             )}
@@ -449,20 +442,20 @@ export default function GateCheckInTab({
 
           <form onSubmit={handleManualLookupSubmit} className="flex-1 flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#8A877E] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#8A877E] dark:text-[#7E7B73] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Pass code (BPHC-4821), BITS ID, or name..."
-                className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] pl-9 pr-3 py-2.5 text-[13.5px] focus:outline-none focus:bg-white focus:border-[#141413]"
+                className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] pl-9 pr-3 py-2.5 text-[13.5px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
               />
             </div>
             {search.trim() && (
               <button
                 type="submit"
                 disabled={scanningLookup}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#141413] bg-white hover:bg-[#141413] hover:text-white text-[#141413] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#141413] dark:border-[#F4F2EC] bg-white dark:bg-[#171716] hover:bg-[#141413] dark:hover:bg-[#F4F2EC] hover:text-white dark:hover:text-[#141413] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
                 title="Verify & board this Pass Code or BITS ID"
               >
                 {scanningLookup ? (
@@ -484,10 +477,10 @@ export default function GateCheckInTab({
           aria-live="assertive"
           className={`rounded-2xl border p-4 flex items-start justify-between gap-3 shadow-sm ${
             scanResult.tone === 'green'
-              ? 'bg-[#E8F5EE] border-[#0F6E4A] text-[#0F6E4A]'
+              ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 border-[#0F6E4A] dark:border-[#10B981] text-[#0F6E4A] dark:text-[#10B981]'
               : scanResult.tone === 'amber'
-                ? 'bg-[#FEF3E2] border-[#D97706] text-[#B45309]'
-                : 'bg-[#FDECEC] border-[#C93B3B] text-[#B91C1C]'
+                ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border-[#D97706] dark:border-[#F59E0B] text-[#B45309] dark:text-[#F59E0B]'
+                : 'bg-[#FDECEC] dark:bg-[#C93B3B]/15 border-[#C93B3B] dark:border-[#F87171]/60 text-[#B91C1C] dark:text-[#FCA5A5]'
           }`}
         >
           <div className="flex items-start gap-2.5 min-w-0">
@@ -529,7 +522,7 @@ export default function GateCheckInTab({
 
       {/* Passenger Manifest List */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center text-[13.5px] text-[#6B6860]">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center text-[13.5px] text-[#6B6860] dark:text-[#9C9990]">
           No passengers booked on this bus yet.
         </div>
       ) : (
@@ -552,34 +545,36 @@ export default function GateCheckInTab({
                 }}
                 className={`rounded-2xl border p-3.5 flex items-start gap-3 transition cursor-pointer select-none ${
                   isBoarded
-                    ? 'bg-[#E8F5EE]/70 border-[#B8DFCD]'
-                    : 'bg-white border-[#E4E2DA] hover:border-[#C7C4B9]'
+                    ? 'bg-[#E8F5EE]/70 dark:bg-[#10B981]/12 border-[#B8DFCD] dark:border-[#10B981]/40'
+                    : 'bg-white dark:bg-[#171716] border-[#E4E2DA] dark:border-[#2A2926] hover:border-[#C7C4B9] dark:hover:border-[#3D3C38]'
                 }`}
               >
                 <div className="pt-0.5 shrink-0">
                   {busyId === bk.id ? (
-                    <Loader2 className="w-6 h-6 text-[#0F6E4A] animate-spin" />
+                    <Loader2 className="w-6 h-6 text-[#0F6E4A] dark:text-[#10B981] animate-spin" />
                   ) : isBoarded ? (
-                    <CheckSquare className="w-6 h-6 text-[#0F6E4A]" />
+                    <CheckSquare className="w-6 h-6 text-[#0F6E4A] dark:text-[#10B981]" />
                   ) : (
-                    <Square className="w-6 h-6 text-[#9C998E]" />
+                    <Square className="w-6 h-6 text-[#9C998E] dark:text-[#5C5A54]" />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono-tabular text-[12px] font-bold bg-[#141413] text-white px-1.5 py-0.5 rounded">
+                      <span className="font-mono-tabular text-[12px] font-bold bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] px-1.5 py-0.5 rounded">
                         #{padTwo(bk.seat_number)}
                       </span>
                       <span
                         className={`font-bold text-[14.5px] ${
-                          isBoarded ? 'text-[#0F6E4A]' : 'text-[#141413]'
+                          isBoarded
+                            ? 'text-[#0F6E4A] dark:text-[#10B981]'
+                            : 'text-[#141413] dark:text-[#F4F2EC]'
                         }`}
                       >
                         {bk.name}
                       </span>
-                      <span className="font-mono-tabular text-[12px] text-[#6B6860]">
+                      <span className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990]">
                         {bk.bits_id}
                       </span>
                     </div>
@@ -587,25 +582,25 @@ export default function GateCheckInTab({
                     <span
                       className={`shrink-0 font-mono-tabular text-[10.5px] font-bold uppercase px-2 py-0.5 rounded-full border ${
                         isVerified
-                          ? 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]'
-                          : 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]'
+                          ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
+                          : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45'
                       }`}
                     >
                       {isVerified ? 'VERIFIED' : 'PENDING'}
                     </span>
                   </div>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#5C5A52]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#5C5A52] dark:text-[#9C9990]">
                     <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#8A877E]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#8A877E] dark:text-[#7E7B73]" />
                       {bk.drop_stop}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Luggage className="w-3.5 h-3.5 text-[#8A877E]" />
+                      <Luggage className="w-3.5 h-3.5 text-[#8A877E] dark:text-[#7E7B73]" />
                       {bk.luggage || 'Standard'}
                     </span>
                     {bk.pass_code && (
-                      <span className="font-mono-tabular text-[#78756C]">
+                      <span className="font-mono-tabular text-[#78756C] dark:text-[#9C9990]">
                         {bk.pass_code}
                       </span>
                     )}
@@ -613,7 +608,7 @@ export default function GateCheckInTab({
                       <a
                         href={`tel:${bk.phone}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] hover:underline"
+                        className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
                       >
                         <Phone className="w-3 h-3" />
                         {bk.phone}

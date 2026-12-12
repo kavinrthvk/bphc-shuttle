@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -23,7 +24,14 @@
     font-family: var(--font-sans);
     background-color: #F6F5F0;
     color: #141413;
+    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark {
+    background-color: #0E0E0D;
+    color: #F4F2EC;
+    color-scheme: dark;
   }
 
   body {
@@ -31,6 +39,11 @@
     min-height: 100dvh;
     background-color: #F6F5F0;
     color: #141413;
+  }
+
+  html.dark body {
+    background-color: #0E0E0D;
+    color: #F4F2EC;
   }
 }
 
@@ -63,6 +76,12 @@
   z-index: 2;
 }
 
+.dark .ticket-divider::before,
+.dark .ticket-divider::after {
+  background-color: #0E0E0D;
+  border-color: #2A2926;
+}
+
 .ticket-divider::before {
   left: -11px;
 }
@@ -77,6 +96,10 @@
   margin: 0 14px;
 }
 
+.dark .ticket-divider-line {
+  border-top-color: #2A2926;
+}
+
 /* Hide scrollbars cleanly for horizontal pill strips */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -89,7 +112,7 @@
 /* Subtle viewfinder corners for QR pass code (Mockup #2) */
 .qr-frame {
   position: relative;
-  padding: 8px;
+  padding: 6px;
 }
 .qr-corner {
   position: absolute;
@@ -98,6 +121,9 @@
   border-color: #141413;
   border-style: solid;
   pointer-events: none;
+}
+.dark .qr-corner {
+  border-color: #F4F2EC;
 }
 .qr-corner-tl {
   top: 0;

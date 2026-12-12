@@ -32,9 +32,10 @@ const ROLE_OPTIONS = [
 ]
 
 const ROLE_PILL_STYLE = {
-  owner: 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]',
-  ops: 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]',
-  gate: 'bg-[#F6F5F0] text-[#4A4842] border-[#DFDDD4]',
+  owner:
+    'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40',
+  ops: 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45',
+  gate: 'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
 }
 
 export default function SettingsTeamTab({
@@ -183,15 +184,19 @@ export default function SettingsTeamTab({
     }
   }
 
+  const inputCls =
+    'w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC] px-3 py-2 text-[13.5px] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]'
+  const labelCls = 'block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1'
+
   return (
     <div className="space-y-5">
       {/* 1. Payment, WhatsApp & Policy Config */}
-      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
-        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3]">
-          <h3 className="font-bold text-[15px] text-[#141413]">
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
+          <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
             UPI Payment, WhatsApp &amp; Refund Policy
           </h3>
-          <p className="text-[12px] text-[#6B6860]">
+          <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990]">
             Updates live across the booking modal, waitlist screen, and footer.
           </p>
         </div>
@@ -199,52 +204,46 @@ export default function SettingsTeamTab({
         <form onSubmit={handleSaveConfig} className="p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                UPI ID
-              </label>
+              <label className={labelCls}>UPI ID</label>
               <input
                 type="text"
                 value={upiId}
                 onChange={(e) => setUpiId(e.target.value)}
                 placeholder="bphcshuttle@upi"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               />
             </div>
 
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Support WhatsApp (number or link)
-              </label>
+              <label className={labelCls}>Support WhatsApp (number or link)</label>
               <input
                 type="text"
                 value={supportWhatsapp}
                 onChange={(e) => setSupportWhatsapp(e.target.value)}
                 placeholder="919876543210 or https://wa.me/..."
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-              Waitlist WhatsApp Group Invite Link
-            </label>
+            <label className={labelCls}>Waitlist WhatsApp Group Invite Link</label>
             <input
               type="url"
               value={waitlistWhatsappUrl}
               onChange={(e) => setWaitlistWhatsappUrl(e.target.value)}
               placeholder="https://chat.whatsapp.com/..."
-              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              className={inputCls}
             />
           </div>
 
           {/* UPI QR Upload */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[12px] font-semibold text-[#4A4842]">
+              <label className="text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC]">
                 Custom UPI QR Image (optional — auto-generates from UPI ID if blank)
               </label>
-              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] hover:bg-[#D9EFE2] border border-[#B8DFCD] text-[#0F6E4A] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
                 {uploadingQr ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
@@ -262,20 +261,22 @@ export default function SettingsTeamTab({
             </div>
 
             {qrUrl && (
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F6F5F0] border border-[#E4E2DA]">
-                <img
-                  src={qrUrl}
-                  alt="Uploaded UPI QR"
-                  className="w-16 h-16 rounded-lg object-contain bg-white border border-[#E4E2DA]"
-                />
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F6F5F0] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926]">
+                <div className="bg-white p-1.5 rounded-lg border border-[#E4E2DA] shrink-0">
+                  <img
+                    src={qrUrl}
+                    alt="Uploaded UPI QR"
+                    className="w-14 h-14 rounded object-contain bg-white"
+                  />
+                </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-mono-tabular text-[11.5px] text-[#5C5A52] truncate">
+                  <p className="font-mono-tabular text-[11.5px] text-[#5C5A52] dark:text-[#9C9990] truncate">
                     {qrUrl}
                   </p>
                   <button
                     type="button"
                     onClick={() => setQrUrl('')}
-                    className="mt-1 text-[12px] font-semibold text-[#C93B3B] hover:underline cursor-pointer"
+                    className="mt-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer"
                   >
                     Remove custom QR (use auto-generated)
                   </button>
@@ -285,14 +286,12 @@ export default function SettingsTeamTab({
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-              Confirmation &amp; Refund Policy
-            </label>
+            <label className={labelCls}>Confirmation &amp; Refund Policy</label>
             <textarea
               rows={3}
               value={refundPolicy}
               onChange={(e) => setRefundPolicy(e.target.value)}
-              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px] leading-relaxed"
+              className={`${inputCls} leading-relaxed`}
             />
           </div>
 
@@ -300,7 +299,7 @@ export default function SettingsTeamTab({
             <button
               type="submit"
               disabled={savingConfig}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13.5px] px-5 py-2.5 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2.5 transition cursor-pointer"
             >
               {savingConfig ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -314,47 +313,53 @@ export default function SettingsTeamTab({
       </section>
 
       {/* 2. Routes & Drop Stops */}
-      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
-        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3] flex items-center justify-between gap-2">
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] flex items-center justify-between gap-2">
           <div>
-            <h3 className="font-bold text-[15px] text-[#141413]">Routes &amp; Drop Stops</h3>
-            <p className="text-[12px] text-[#6B6860]">
+            <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
+              Routes &amp; Drop Stops
+            </h3>
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990]">
               Controls route tabs on the home page and drop-stop options in booking.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setRouteModal('new')}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white text-[12.5px] font-semibold px-3 py-1.5 transition cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] text-[12.5px] font-semibold px-3 py-1.5 transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Route</span>
           </button>
         </div>
 
-        <div className="divide-y divide-[#F1EFE8]">
+        <div className="divide-y divide-[#F1EFE8] dark:divide-[#232220]">
           {routes.map((route) => (
             <div key={route.id} className="p-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-[14.5px] text-[#141413]">{route.name}</span>
-                  <span className="font-mono-tabular text-[11px] font-bold bg-[#F6F5F0] border border-[#E4E2DA] px-2 py-0.5 rounded">
+                  <span className="font-bold text-[14.5px] text-[#141413] dark:text-[#F4F2EC]">
+                    {route.name}
+                  </span>
+                  <span className="font-mono-tabular text-[11px] font-bold bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-2 py-0.5 rounded">
                     BPHC → {route.code}
                   </span>
                   {!route.is_active && (
-                    <span className="font-mono-tabular text-[10.5px] uppercase text-[#B91C1C] bg-[#FDECEC] px-2 py-0.5 rounded-full">
+                    <span className="font-mono-tabular text-[10.5px] uppercase text-[#B91C1C] dark:text-[#FCA5A5] bg-[#FDECEC] dark:bg-[#C93B3B]/15 px-2 py-0.5 rounded-full">
                       Hidden
                     </span>
                   )}
                 </div>
                 {route.subtitle && (
-                  <p className="text-[12.5px] text-[#6B6860] mt-0.5">{route.subtitle}</p>
+                  <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+                    {route.subtitle}
+                  </p>
                 )}
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {(route.stops || []).map((s) => (
                     <span
                       key={s}
-                      className="rounded-full bg-[#FAF9F5] border border-[#E4E2DA] px-2.5 py-0.5 text-[11.5px] text-[#4A4842]"
+                      className="rounded-full bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] px-2.5 py-0.5 text-[11.5px] text-[#4A4842] dark:text-[#B8B5AC]"
                     >
                       {s}
                     </span>
@@ -365,7 +370,7 @@ export default function SettingsTeamTab({
               <button
                 type="button"
                 onClick={() => setRouteModal(route)}
-                className="shrink-0 rounded-xl border border-[#DFDDD4] bg-white hover:border-[#141413] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] cursor-pointer"
+                className="shrink-0 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] cursor-pointer"
               >
                 Edit
               </button>
@@ -375,17 +380,17 @@ export default function SettingsTeamTab({
       </section>
 
       {/* 3. Manage Admins & Roles (Owner Only) */}
-      <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
-        <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3]">
-          <h3 className="font-bold text-[15px] text-[#141413] flex items-center gap-1.5">
-            <Shield className="w-4 h-4 text-[#0F6E4A]" />
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
+          <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+            <Shield className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
             <span>Organizer Team &amp; Roles (admin_users)</span>
           </h3>
-          <p className="text-[12px] text-[#6B6860] mt-0.5">
+          <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
             Assign <span className="font-mono-tabular">@{BITS_DOMAIN}</span> accounts to{' '}
-            <strong className="text-[#141413]">Owner</strong>,{' '}
-            <strong className="text-[#141413]">Ops</strong>, or{' '}
-            <strong className="text-[#141413]">Gate</strong> tiers.
+            <strong className="text-[#141413] dark:text-[#F4F2EC]">Owner</strong>,{' '}
+            <strong className="text-[#141413] dark:text-[#F4F2EC]">Ops</strong>, or{' '}
+            <strong className="text-[#141413] dark:text-[#F4F2EC]">Gate</strong> tiers.
           </p>
         </div>
 
@@ -393,7 +398,7 @@ export default function SettingsTeamTab({
           <form onSubmit={handleAddAdmin} className="space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11.5px] font-semibold text-[#5C5A52] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
                   BITS Email
                 </label>
                 <input
@@ -402,19 +407,19 @@ export default function SettingsTeamTab({
                   value={newAdminEmail}
                   onChange={(e) => setNewAdminEmail(e.target.value)}
                   placeholder={`volunteer@${BITS_DOMAIN}`}
-                  className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+                  className={`${inputCls} font-mono-tabular text-[13px]`}
                 />
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-semibold text-[#5C5A52] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
                   Access Tier
                 </label>
                 <select
                   id="select-new-admin-role"
                   value={newAdminRole}
                   onChange={(e) => setNewAdminRole(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13px] font-medium text-[#141413]"
+                  className={`${inputCls} text-[13px] font-medium`}
                 >
                   {ROLE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -429,7 +434,7 @@ export default function SettingsTeamTab({
               <button
                 type="submit"
                 disabled={addingAdmin}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
               >
                 {addingAdmin ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -441,7 +446,7 @@ export default function SettingsTeamTab({
             </div>
           </form>
 
-          <div className="divide-y divide-[#F1EFE8] border border-[#ECEAE3] rounded-xl overflow-hidden">
+          <div className="divide-y divide-[#F1EFE8] dark:divide-[#232220] border border-[#ECEAE3] dark:border-[#2A2926] rounded-xl overflow-hidden">
             {admins.map((adm) => {
               const isSelf = adm.email?.toLowerCase() === user?.email?.toLowerCase()
               const currentRole = String(adm.role || 'gate').toLowerCase()
@@ -451,19 +456,19 @@ export default function SettingsTeamTab({
               return (
                 <div
                   key={adm.email}
-                  className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white text-[13px]"
+                  className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-[#171716] text-[13px]"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono-tabular font-semibold text-[#141413] truncate">
+                    <p className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC] truncate">
                       {adm.email}
                       {isSelf && (
-                        <span className="ml-2 font-sans text-[10.5px] font-semibold bg-[#E8F5EE] text-[#0F6E4A] px-2 py-0.5 rounded-full">
+                        <span className="ml-2 font-sans text-[10.5px] font-semibold bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] px-2 py-0.5 rounded-full">
                           You
                         </span>
                       )}
                     </p>
                     {adm.added_by && (
-                      <p className="text-[11px] text-[#8A877E] mt-0.5">
+                      <p className="text-[11px] text-[#8A877E] dark:text-[#7E7B73] mt-0.5">
                         Added by {adm.added_by}
                       </p>
                     )}
@@ -485,7 +490,7 @@ export default function SettingsTeamTab({
                             disabled={isUpdating || removingAdmin === adm.email}
                             value={currentRole}
                             onChange={(e) => handleChangeRole(adm.email, e.target.value)}
-                            className="rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] hover:border-[#141413] focus:bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] cursor-pointer disabled:opacity-50 max-w-[230px]"
+                            className="rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] focus:bg-white dark:focus:bg-[#141413] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] cursor-pointer disabled:opacity-50 max-w-[230px]"
                           >
                             {ROLE_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -494,7 +499,7 @@ export default function SettingsTeamTab({
                             ))}
                           </select>
                           {isUpdating && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F6E4A] ml-1.5" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F6E4A] dark:text-[#10B981] ml-1.5" />
                           )}
                         </div>
 
@@ -502,7 +507,7 @@ export default function SettingsTeamTab({
                           type="button"
                           disabled={removingAdmin === adm.email || isUpdating}
                           onClick={() => handleRemoveAdmin(adm.email)}
-                          className="p-1.5 rounded-lg text-[#8A877E] hover:text-[#C93B3B] hover:bg-[#FDECEC] transition cursor-pointer disabled:opacity-50"
+                          className="p-1.5 rounded-lg text-[#8A877E] dark:text-[#7E7B73] hover:text-[#C93B3B] dark:hover:text-[#F87171] hover:bg-[#FDECEC] dark:hover:bg-[#C93B3B]/15 transition cursor-pointer disabled:opacity-50"
                           aria-label={`Remove ${adm.email}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -589,23 +594,27 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
     }
   }
 
+  const inputCls =
+    'w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC] px-3 py-2 text-[13.5px] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]'
+  const labelCls = 'block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1'
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-[440px] bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-[440px] bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between">
-          <h3 className="text-[17px] font-bold text-[#141413]">
+        <div className="px-5 py-4 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-center justify-between">
+          <h3 className="text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC]">
             {isEdit ? `Edit Route: ${route.name}` : 'Add Shuttle Route'}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -613,16 +622,14 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
 
         <form onSubmit={handleSave} className="p-5 space-y-3.5">
           {error && (
-            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3 py-2 text-[12.5px] text-[#B91C1C]">
+            <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3 py-2 text-[12.5px] text-[#B91C1C] dark:text-[#FCA5A5]">
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Route Slug ID
-              </label>
+              <label className={labelCls}>Route Slug ID</label>
               <input
                 type="text"
                 required
@@ -630,13 +637,11 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
                 value={id}
                 onChange={(e) => setId(e.target.value)}
                 placeholder="gachibowli"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] disabled:bg-[#F6F5F0]"
+                className={`${inputCls} font-mono-tabular text-[13px] disabled:bg-[#F6F5F0] dark:disabled:bg-[#121211]`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Pass Code (3–4 chars)
-              </label>
+              <label className={labelCls}>Pass Code (3–4 chars)</label>
               <input
                 type="text"
                 required
@@ -644,64 +649,60 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 placeholder="HYD"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] uppercase"
+                className={`${inputCls} font-mono-tabular text-[13px] uppercase`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-              Display Name
-            </label>
+            <label className={labelCls}>Display Name</label>
             <input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="RGIA Airport"
-              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+              className={inputCls}
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Subtitle
-              </label>
+              <label className={labelCls}>Subtitle</label>
               <input
                 type="text"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
                 placeholder="Direct via ORR"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Order</label>
+              <label className={labelCls}>Order</label>
               <input
                 type="number"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1.5">
+            <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5">
               Drop Stops
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {stops.map((s) => (
                 <span
                   key={s}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#F6F5F0] border border-[#DFDDD4] px-2.5 py-1 text-[12px] text-[#141413]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#F6F5F0] dark:bg-[#22211F] border border-[#DFDDD4] dark:border-[#2A2926] px-2.5 py-1 text-[12px] text-[#141413] dark:text-[#F4F2EC]"
                 >
                   <span>{s}</span>
                   <button
                     type="button"
                     onClick={() => setStops((prev) => prev.filter((item) => item !== s))}
-                    className="text-[#78756C] hover:text-[#C93B3B] cursor-pointer"
+                    className="text-[#78756C] dark:text-[#9C9990] hover:text-[#C93B3B] dark:hover:text-[#F87171] cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -720,24 +721,24 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
                   }
                 }}
                 placeholder="Add stop (e.g. Secunderabad Jn (SC))"
-                className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-1.5 text-[13px]"
+                className={`${inputCls} !py-1.5 text-[13px] flex-1`}
               />
               <button
                 type="button"
                 onClick={addStop}
-                className="rounded-xl border border-[#DFDDD4] bg-[#F6F5F0] hover:bg-[#ECEAE3] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
+                className="rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#22211F] hover:bg-[#ECEAE3] dark:hover:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
               >
                 Add
               </button>
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-[13px] font-medium text-[#141413] cursor-pointer">
+          <label className="flex items-center gap-2 text-[13px] font-medium text-[#141413] dark:text-[#F4F2EC] cursor-pointer">
             <input
               type="checkbox"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="h-4 w-4 accent-[#0F6E4A]"
+              className="h-4 w-4 accent-[#0F6E4A] dark:accent-[#10B981]"
             />
             <span>Active (visible to students)</span>
           </label>
@@ -746,14 +747,14 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] text-white font-semibold text-[13.5px] px-5 py-2 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2 cursor-pointer"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Save Route</span>

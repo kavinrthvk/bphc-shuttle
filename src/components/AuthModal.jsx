@@ -23,29 +23,32 @@ export default function AuthModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={closeAuthPrompt}
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
       <div
-        className="w-full sm:max-w-[400px] bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-xl overflow-hidden"
+        className="w-full sm:max-w-[400px] bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#EFECE4]">
+        <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#EFECE4] dark:border-[#2A2926]">
           <div>
-            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A]">
+            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] dark:text-[#10B981]">
               BITS Hyderabad Verified
             </p>
-            <h2 id="auth-modal-title" className="text-[19px] font-bold text-[#141413] mt-0.5">
+            <h2
+              id="auth-modal-title"
+              className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-0.5"
+            >
               Sign in with BITS Google
             </h2>
           </div>
           <button
             type="button"
             onClick={closeAuthPrompt}
-            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] hover:text-[#141413] transition"
+            className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer"
             aria-label="Close sign-in prompt"
           >
             <X className="w-5 h-5" />
@@ -53,19 +56,23 @@ export default function AuthModal() {
         </div>
 
         <div className="p-5 space-y-4">
-          <p className="text-[14px] leading-relaxed text-[#5C5A52]">
+          <p className="text-[14px] leading-relaxed text-[#5C5A52] dark:text-[#B8B5AC]">
             {authModal.reason}
           </p>
 
-          <div className="flex items-start gap-2.5 rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3">
-            <ShieldCheck className="w-4 h-4 text-[#0F6E4A] shrink-0 mt-0.5" />
-            <p className="text-[12.5px] leading-snug text-[#5C5A52]">
-              Only <span className="font-mono-tabular font-semibold text-[#141413]">@{BITS_DOMAIN}</span> accounts can book seats, join waitlists, or view boarding passes.
+          <div className="flex items-start gap-2.5 rounded-xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-3">
+            <ShieldCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0 mt-0.5" />
+            <p className="text-[12.5px] leading-snug text-[#5C5A52] dark:text-[#9C9990]">
+              Only{' '}
+              <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                @{BITS_DOMAIN}
+              </span>{' '}
+              accounts can book seats, join waitlists, or view boarding passes.
             </p>
           </div>
 
           {error && (
-            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3.5 py-2.5 text-[13px] text-[#B91C1C]">
+            <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] text-[#B91C1C] dark:text-[#FCA5A5]">
               {error}
             </div>
           )}
@@ -75,7 +82,7 @@ export default function AuthModal() {
             type="button"
             disabled={busy}
             onClick={handleLogin}
-            className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#141413] hover:bg-[#262624] active:scale-[0.99] text-white font-semibold text-[14.5px] py-3.5 px-4 transition disabled:opacity-60 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] active:scale-[0.99] text-white dark:text-[#141413] font-semibold text-[14.5px] py-3.5 px-4 transition disabled:opacity-60 cursor-pointer"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path

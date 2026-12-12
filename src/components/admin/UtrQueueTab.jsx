@@ -226,63 +226,63 @@ export default function UtrQueueTab({
     <div className="space-y-4">
       {/* KPI Strip matching Mockup #2 right */}
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Booked</p>
-          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] leading-tight mt-1">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5">
+          <p className="text-[11px] font-medium text-[#78756C] dark:text-[#9C9990]">Booked</p>
+          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-1">
             {kpis.totalBooked}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Pending</p>
-          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] leading-tight mt-1 flex items-center gap-1.5">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5">
+          <p className="text-[11px] font-medium text-[#78756C] dark:text-[#9C9990]">Pending</p>
+          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-1 flex items-center gap-1.5">
             <span>{kpis.pending}</span>
             {kpis.pending > 0 && (
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B]" />
             )}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Verified</p>
-          <p className="font-mono-tabular text-[24px] font-bold text-[#0F6E4A] leading-tight mt-1">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5">
+          <p className="text-[11px] font-medium text-[#78756C] dark:text-[#9C9990]">Verified</p>
+          <p className="font-mono-tabular text-[24px] font-bold text-[#0F6E4A] dark:text-[#10B981] leading-tight mt-1">
             {kpis.verified}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Waitlist</p>
-          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] leading-tight mt-1">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5">
+          <p className="text-[11px] font-medium text-[#78756C] dark:text-[#9C9990]">Waitlist</p>
+          <p className="font-mono-tabular text-[24px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-1">
             {waitlistCount}
           </p>
         </div>
 
-        <div className="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Collected</p>
-          <p className="font-mono-tabular text-[20px] sm:text-[21px] font-bold text-[#141413] leading-tight mt-1 truncate">
+        <div className="col-span-2 sm:col-span-1 bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5">
+          <p className="text-[11px] font-medium text-[#78756C] dark:text-[#9C9990]">Collected</p>
+          <p className="font-mono-tabular text-[20px] sm:text-[21px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-1 truncate">
             {formatFare(kpis.collected)}
           </p>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5 space-y-3">
+      <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#8A877E] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#8A877E] dark:text-[#7E7B73] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search BITS ID, name, pass code, phone, or note..."
-              className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] pl-9 pr-3 py-2 text-[13.5px] focus:outline-none focus:bg-white focus:border-[#141413]"
+              className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] pl-9 pr-3 py-2 text-[13.5px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
             />
           </div>
 
           <select
             value={busFilter}
             onChange={(e) => setBusFilter(e.target.value)}
-            className="rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] px-3 py-2 text-[13px] text-[#141413] focus:outline-none focus:bg-white focus:border-[#141413]"
+            className="rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] px-3 py-2 text-[13px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
           >
             <option value="all">All Buses</option>
             {buses.map((b) => (
@@ -297,7 +297,7 @@ export default function UtrQueueTab({
             type="button"
             onClick={() => setManualOpen(true)}
             disabled={buses.length === 0}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-40 text-white font-semibold text-[13px] px-3.5 py-2 transition cursor-pointer"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-40 text-white dark:text-[#141413] font-semibold text-[13px] px-3.5 py-2 transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Manual Booking</span>
@@ -320,8 +320,8 @@ export default function UtrQueueTab({
               onClick={() => setStatusFilter(tab.id)}
               className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer ${
                 statusFilter === tab.id
-                  ? 'bg-[#141413] text-white'
-                  : 'bg-[#F6F5F0] text-[#5C5A52] hover:bg-[#ECEAE3]'
+                  ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                  : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
               }`}
             >
               {tab.label}
@@ -332,19 +332,19 @@ export default function UtrQueueTab({
 
       {/* Section Heading */}
       <div className="flex items-center justify-between px-0.5">
-        <h2 className="text-[15.5px] font-bold text-[#141413]">
+        <h2 className="text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
           {statusFilter === 'pending'
             ? 'Pending UPI Verification'
             : 'Verification Queue'}
         </h2>
-        <span className="font-mono-tabular text-[12px] text-[#78756C]">
+        <span className="font-mono-tabular text-[12px] text-[#78756C] dark:text-[#9C9990]">
           {filtered.length} shown
         </span>
       </div>
 
       {/* Booking Cards */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center text-[13.5px] text-[#6B6860]">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center text-[13.5px] text-[#6B6860] dark:text-[#9C9990]">
           No bookings match the current filter.
         </div>
       ) : (
@@ -360,25 +360,27 @@ export default function UtrQueueTab({
             return (
               <div
                 key={bk.id}
-                className="bg-white rounded-2xl border border-[#E4E2DA] p-4 space-y-2.5"
+                className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-4 space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-[15px] text-[#141413]">{bk.name}</span>
-                      <span className="text-[#B5B2A7]">•</span>
-                      <span className="font-mono-tabular text-[13px] font-medium text-[#5C5A52]">
+                      <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
+                        {bk.name}
+                      </span>
+                      <span className="text-[#B5B2A7] dark:text-[#4A4842]">•</span>
+                      <span className="font-mono-tabular text-[13px] font-medium text-[#5C5A52] dark:text-[#B8B5AC]">
                         {bk.bits_id}
                       </span>
                       {bk.is_manual && (
-                        <span className="font-mono-tabular text-[10px] font-bold uppercase bg-[#F6F5F0] border border-[#E4E2DA] text-[#5C5A52] px-1.5 py-0.5 rounded">
+                        <span className="font-mono-tabular text-[10px] font-bold uppercase bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] px-1.5 py-0.5 rounded">
                           Manual
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860]">
-                      <span className="font-mono-tabular font-semibold text-[#141413]">
+                    <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860] dark:text-[#9C9990]">
+                      <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                         {formatFare(bk.fare_paid ?? bus?.fare)}
                       </span>
                       <span>·</span>
@@ -386,21 +388,26 @@ export default function UtrQueueTab({
                       {bk.pass_code && (
                         <>
                           <span>·</span>
-                          <span className="font-mono-tabular text-[#4A4842]">{bk.pass_code}</span>
+                          <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC]">
+                            {bk.pass_code}
+                          </span>
                         </>
                       )}
                       {bk.utr?.trim() && (
                         <>
                           <span>·</span>
-                          <span className="font-mono-tabular text-[#4A4842] inline-flex items-center gap-1">
-                            Ref: <strong className="text-[#141413]">{bk.utr.trim()}</strong>
+                          <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC] inline-flex items-center gap-1">
+                            Ref:{' '}
+                            <strong className="text-[#141413] dark:text-[#F4F2EC]">
+                              {bk.utr.trim()}
+                            </strong>
                             <button
                               type="button"
                               onClick={async () => {
                                 await copyToClipboard(bk.utr.trim())
                                 onToast('Reference copied')
                               }}
-                              className="text-[#78756C] hover:text-[#141413] cursor-pointer"
+                              className="text-[#78756C] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] cursor-pointer"
                               aria-label="Copy reference"
                             >
                               <Copy className="w-3 h-3" />
@@ -414,10 +421,10 @@ export default function UtrQueueTab({
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
                       st === 'verified'
-                        ? 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]'
+                        ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
                         : st === 'rejected'
-                          ? 'bg-[#FDECEC] text-[#B91C1C] border-[#F2C2C2]'
-                          : 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]'
+                          ? 'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45'
+                          : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45'
                     }`}
                   >
                     {st}
@@ -425,7 +432,7 @@ export default function UtrQueueTab({
                 </div>
 
                 {/* Bus & Contact line */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] pt-1 border-t border-[#F3F1EA]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
                   <span>
                     {bus
                       ? `${formatDateShort(bus.travel_date)} ${formatTime12h(bus.departure_time)} · ${route?.code || bus.route_id} Bus #${bus.bus_number || 1}`
@@ -435,7 +442,7 @@ export default function UtrQueueTab({
                   {bk.phone && (
                     <a
                       href={`tel:${bk.phone}`}
-                      className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] hover:underline"
+                      className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
                     >
                       <Phone className="w-3 h-3" />
                       {bk.phone}
@@ -449,17 +456,17 @@ export default function UtrQueueTab({
                     <button
                       type="button"
                       onClick={() => handleOpenProof(bk, bus, route)}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#DFDDD4] bg-[#FAF9F5] hover:border-[#141413] hover:bg-white text-[#141413] font-semibold text-[12.5px] pl-1.5 pr-3.5 py-1 transition cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] hover:bg-white dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] pl-1.5 pr-3.5 py-1 transition cursor-pointer"
                     >
                       {proofSignedUrl ? (
                         <img
                           src={proofSignedUrl}
                           alt="Payment proof"
-                          className="w-6 h-6 rounded-full object-cover border border-[#E4E2DA]"
+                          className="w-6 h-6 rounded-full object-cover border border-[#E4E2DA] dark:border-[#2A2926]"
                         />
                       ) : (
-                        <span className="w-6 h-6 rounded-full bg-[#ECEAE3] flex items-center justify-center">
-                          <ImageIcon className="w-3.5 h-3.5 text-[#6B6860]" />
+                        <span className="w-6 h-6 rounded-full bg-[#ECEAE3] dark:bg-[#262523] flex items-center justify-center">
+                          <ImageIcon className="w-3.5 h-3.5 text-[#6B6860] dark:text-[#9C9990]" />
                         </span>
                       )}
                       <span>View Screenshot</span>
@@ -471,7 +478,7 @@ export default function UtrQueueTab({
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleApprove(bk)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-50 text-white font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
                     >
                       {isBusy ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -499,7 +506,7 @@ export default function UtrQueueTab({
                       type="button"
                       disabled={busyId === `reopen-${bus.id}`}
                       onClick={() => handleReopenBus(bus)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] hover:bg-[#FDE6C4] border border-[#D97706] text-[#B45309] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reopen Bus #{bus.bus_number || 1} to Open</span>
@@ -515,28 +522,31 @@ export default function UtrQueueTab({
       {/* Full Payment Screenshot Viewer Modal */}
       {proofModal && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/70 backdrop-blur-[2px] p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/70 dark:bg-black/80 backdrop-blur-[2px] p-0 sm:p-4"
           onClick={() => setProofModal(null)}
           role="dialog"
           aria-modal="true"
           aria-label="Payment screenshot verification"
         >
           <div
-            className="w-full sm:max-w-[480px] max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+            className="w-full sm:max-w-[480px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-[#EFECE4] flex items-start justify-between gap-3 shrink-0">
+            <div className="px-5 py-3.5 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="font-bold text-[15.5px] text-[#141413]">
+                  <h3 className="font-bold text-[15.5px] text-[#141413] dark:text-[#F4F2EC]">
                     {proofModal.booking.name}
                   </h3>
-                  <span className="font-mono-tabular text-[12.5px] text-[#6B6860]">
+                  <span className="font-mono-tabular text-[12.5px] text-[#6B6860] dark:text-[#9C9990]">
                     {proofModal.booking.bits_id}
                   </span>
                 </div>
-                <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
-                  Expected: <strong className="text-[#141413]">{formatFare(proofModal.booking.fare_paid ?? proofModal.bus?.fare)}</strong>
+                <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+                  Expected:{' '}
+                  <strong className="text-[#141413] dark:text-[#F4F2EC]">
+                    {formatFare(proofModal.booking.fare_paid ?? proofModal.bus?.fare)}
+                  </strong>
                   {proofModal.bus && (
                     <>
                       {' '}
@@ -550,44 +560,44 @@ export default function UtrQueueTab({
               <button
                 type="button"
                 onClick={() => setProofModal(null)}
-                className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+                className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
                 aria-label="Close screenshot"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 bg-[#F6F5F0] overflow-y-auto flex-1 flex flex-col items-center justify-center min-h-[260px]">
+            <div className="p-4 bg-[#F6F5F0] dark:bg-[#0E0E0D] overflow-y-auto flex-1 flex flex-col items-center justify-center min-h-[260px]">
               {signedUrls[proofModal.booking.payment_proof_url] ? (
                 <>
                   <img
                     src={signedUrls[proofModal.booking.payment_proof_url]}
                     alt={`Payment proof from ${proofModal.booking.name}`}
-                    className="max-h-[60vh] w-auto max-w-full rounded-xl border border-[#E4E2DA] bg-white shadow-sm object-contain"
+                    className="max-h-[60vh] w-auto max-w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white shadow-sm object-contain"
                   />
                   <a
                     href={signedUrls[proofModal.booking.payment_proof_url]}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-[#5C5A52] hover:text-[#141413]"
+                    className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]"
                   >
                     <span>Open full image</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </>
               ) : (
-                <div className="flex flex-col items-center gap-2 text-[#6B6860] text-[13px]">
+                <div className="flex flex-col items-center gap-2 text-[#6B6860] dark:text-[#9C9990] text-[13px]">
                   <Loader2 className="w-5 h-5 animate-spin" />
                   <span>Loading private screenshot...</span>
                 </div>
               )}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-[#EFECE4] bg-white flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-white dark:bg-[#171716] flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setProofModal(null)}
-                className="rounded-xl px-3.5 py-2 text-[13px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+                className="rounded-xl px-3.5 py-2 text-[13px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
               >
                 Close
               </button>
@@ -609,7 +619,7 @@ export default function UtrQueueTab({
                     type="button"
                     disabled={busyId === proofModal.booking.id}
                     onClick={() => handleApprove(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
                   >
                     {busyId === proofModal.booking.id ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -628,23 +638,27 @@ export default function UtrQueueTab({
       {/* Reject-on-Full-Bus Confirmation Modal */}
       {rejectPrompt && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 dark:bg-black/75 p-4"
           onClick={() => setRejectPrompt(null)}
         >
           <div
-            className="w-full max-w-sm bg-white rounded-2xl border border-[#E4E2DA] p-5 space-y-4 shadow-xl"
+            className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-5 space-y-4 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-[16px] font-bold text-[#141413]">
+              <h3 className="text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC]">
                 Reject booking on a FULL bus?
               </h3>
-              <p className="text-[13px] text-[#6B6860] mt-1 leading-relaxed">
+              <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] mt-1 leading-relaxed">
                 Bus #{rejectPrompt.bus.bus_number || 1} is currently marked{' '}
-                <span className="font-mono-tabular font-semibold text-[#B45309]">full</span>.
-                Flipping it back to{' '}
-                <span className="font-mono-tabular font-semibold text-[#0F6E4A]">open</span> lets
-                the freed seat be booked right away.
+                <span className="font-mono-tabular font-semibold text-[#B45309] dark:text-[#F59E0B]">
+                  full
+                </span>
+                . Flipping it back to{' '}
+                <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                  open
+                </span>{' '}
+                lets the freed seat be booked right away.
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -658,14 +672,14 @@ export default function UtrQueueTab({
               <button
                 type="button"
                 onClick={() => executeReject(rejectPrompt.booking, false)}
-                className="w-full rounded-xl border border-[#E4E2DA] bg-[#F6F5F0] hover:bg-[#ECEAE3] text-[#141413] font-semibold text-[13.5px] py-2.5 px-4 transition cursor-pointer"
+                className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C] hover:bg-[#ECEAE3] dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13.5px] py-2.5 px-4 transition cursor-pointer"
               >
                 Reject Only (Keep Bus Full)
               </button>
               <button
                 type="button"
                 onClick={() => setRejectPrompt(null)}
-                className="w-full text-[13px] font-medium text-[#6B6860] py-1.5 cursor-pointer"
+                className="w-full text-[13px] font-medium text-[#6B6860] dark:text-[#9C9990] py-1.5 cursor-pointer"
               >
                 Cancel
               </button>
@@ -778,26 +792,31 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
     }
   }
 
+  const inputCls =
+    'w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC] px-3 py-2 text-[13.5px] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]'
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-[460px] max-h-[90dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-[460px] max-h-[90dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-center justify-between">
           <div>
-            <h3 className="text-[17px] font-bold text-[#141413]">
+            <h3 className="text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC]">
               Add Manual / Offline Booking
             </h3>
-            <p className="text-[12px] text-[#6B6860]">For cash or direct organizer payments</p>
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+              For cash or direct organizer payments
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -805,18 +824,16 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
 
         <form onSubmit={handleSave} className="p-5 space-y-3.5 overflow-y-auto flex-1">
           {error && (
-            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3 py-2 text-[12.5px] text-[#B91C1C]">
+            <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3 py-2 text-[12.5px] text-[#B91C1C] dark:text-[#FCA5A5]">
               {error}
             </div>
           )}
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Bus Slot</label>
-            <select
-              value={busId}
-              onChange={(e) => handleBusChange(e.target.value)}
-              className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13.5px]"
-            >
+            <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+              Bus Slot
+            </label>
+            <select value={busId} onChange={(e) => handleBusChange(e.target.value)} className={inputCls}>
               {buses.map((b) => (
                 <option key={b.id} value={b.id}>
                   {formatDateShort(b.travel_date)} · {formatTime12h(b.departure_time)} ·{' '}
@@ -828,7 +845,7 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 Student Name *
               </label>
               <input
@@ -837,11 +854,11 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Rohan Verma"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 BITS ID *
               </label>
               <input
@@ -850,14 +867,14 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
                 value={bitsId}
                 onChange={(e) => setBitsId(e.target.value.toUpperCase())}
                 placeholder="2024A7PS0123H"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] uppercase"
+                className={`${inputCls} font-mono-tabular text-[13px] uppercase`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 WhatsApp (10 digits) *
               </label>
               <input
@@ -866,11 +883,11 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="9876543210"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 BITS Email (for Pass)
               </label>
               <input
@@ -878,19 +895,17 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
                 value={studentEmail}
                 onChange={(e) => setStudentEmail(e.target.value)}
                 placeholder="f20240123@hyderabad.bits-pilani.ac.in"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[12.5px]"
+                className={`${inputCls} text-[12.5px]`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Drop Stop</label>
-              <select
-                value={dropStop}
-                onChange={(e) => setDropStop(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13px]"
-              >
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                Drop Stop
+              </label>
+              <select value={dropStop} onChange={(e) => setDropStop(e.target.value)} className={inputCls}>
                 {stops.map((s) => (
                   <option key={s} value={s}>
                     {s}
@@ -899,12 +914,10 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
               </select>
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Luggage</label>
-              <select
-                value={luggage}
-                onChange={(e) => setLuggage(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13px]"
-              >
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                Luggage
+              </label>
+              <select value={luggage} onChange={(e) => setLuggage(e.target.value)} className={inputCls}>
                 {LUGGAGE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
@@ -915,28 +928,28 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="col-span-1">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Fare (₹)</label>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                Fare (₹)
+              </label>
               <input
                 type="number"
                 value={farePaid}
                 onChange={(e) => setFarePaid(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               />
             </div>
-            <div className="col-span-1">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-2.5 py-2 text-[13px]"
-              >
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                Status
+              </label>
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
                 <option value="verified">verified</option>
                 <option value="pending">pending</option>
               </select>
             </div>
-            <div className="col-span-1">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 Flight/Train
               </label>
               <input
@@ -944,20 +957,20 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
                 value={flightOrTrain}
                 onChange={(e) => setFlightOrTrain(e.target.value)}
                 placeholder="Optional"
-                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 text-[13px]"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+            <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
               Payment Reference / Cash Note
             </label>
             <input
               type="text"
               value={utr}
               onChange={(e) => setUtr(e.target.value)}
-              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+              className={`${inputCls} font-mono-tabular text-[13px]`}
             />
           </div>
 
@@ -965,14 +978,14 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer disabled:opacity-60"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Save Booking</span>

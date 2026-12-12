@@ -109,7 +109,7 @@ export default function QrScannerPanel({ onScan, onClose }) {
   }, [regionId, retryKey])
 
   return (
-    <div className="rounded-2xl border border-[#141413]/20 bg-[#141413] text-white overflow-hidden shadow-lg">
+    <div className="rounded-2xl border border-[#141413]/20 dark:border-[#2A2926] bg-[#141413] text-white overflow-hidden shadow-lg">
       <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10">
         <div className="flex items-center gap-2">
           <Camera className="w-4 h-4 text-[#34D399]" />

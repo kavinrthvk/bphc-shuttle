@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import ThemeToggle from '../components/ThemeToggle'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
 import BusesTab from '../components/admin/BusesTab'
 import WaitlistTab from '../components/admin/WaitlistTab'
@@ -32,11 +33,11 @@ const ALL_TABS = [
 const ROLE_BADGE_STYLES = {
   owner: {
     label: 'OWNER',
-    className: 'bg-[#0F6E4A]/30 border-[#34D399]/50 text-[#6EE7B7]',
+    className: 'bg-[#0F6E4A]/30 border-[#10B981]/50 text-[#6EE7B7]',
   },
   ops: {
     label: 'OPS',
-    className: 'bg-[#D97706]/25 border-[#FBBF24]/50 text-[#FDE68A]',
+    className: 'bg-[#D97706]/25 border-[#F59E0B]/50 text-[#FDE68A]',
   },
   gate: {
     label: 'GATE',
@@ -300,8 +301,8 @@ export default function AdminPage() {
   // Auth & Role Gate
   if (authLoading || (user && (adminLoading || roleLoading))) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] px-6 py-5 text-[14px] text-[#6B6860] font-medium">
+      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] px-6 py-5 text-[14px] text-[#6B6860] dark:text-[#9C9990] font-medium">
           Verifying organizer credentials...
         </div>
       </div>
@@ -310,30 +311,37 @@ export default function AdminPage() {
 
   if (!user) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] flex flex-col">
-        <header className="bg-[#141413] text-white px-4 h-14 flex items-center justify-between">
+      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex flex-col">
+        <header className="bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926] px-4 h-14 flex items-center justify-between">
           <span className="font-extrabold tracking-tight text-[16px]">BPHC ADMIN</span>
-          <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
-            ← Student View
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle variant="admin" className="!p-1.5" />
+            <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
+              ← Student View
+            </Link>
+          </div>
         </header>
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl border border-[#E4E2DA] p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#141413] text-[#34D399] mx-auto flex items-center justify-center">
+          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#141413] dark:bg-[#22211F] text-[#34D399] dark:text-[#10B981] mx-auto flex items-center justify-center">
               <Shield className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-[18px] font-bold text-[#141413]">Organizer Admin Portal</h1>
-              <p className="text-[13.5px] text-[#6B6860] mt-1">
+              <h1 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                Organizer Admin Portal
+              </h1>
+              <p className="text-[13.5px] text-[#6B6860] dark:text-[#9C9990] mt-1">
                 Sign in with an authorized{' '}
-                <span className="font-mono-tabular">@hyderabad.bits-pilani.ac.in</span> organizer
-                account.
+                <span className="font-mono-tabular text-[#141413] dark:text-[#F4F2EC]">
+                  @hyderabad.bits-pilani.ac.in
+                </span>{' '}
+                organizer account.
               </p>
             </div>
             <button
               type="button"
               onClick={() => signInWithBitsGoogle('/admin')}
-              className="w-full rounded-xl bg-[#141413] hover:bg-[#262624] text-white font-semibold text-[14px] py-3 transition cursor-pointer"
+              className="w-full rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] py-3 transition cursor-pointer"
             >
               Sign in with BITS Google
             </button>
@@ -345,22 +353,29 @@ export default function AdminPage() {
 
   if (!role) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] flex flex-col">
-        <header className="bg-[#141413] text-white px-4 h-14 flex items-center justify-between">
+      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex flex-col">
+        <header className="bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926] px-4 h-14 flex items-center justify-between">
           <span className="font-extrabold tracking-tight text-[16px]">BPHC ADMIN</span>
-          <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
-            ← Student View
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle variant="admin" className="!p-1.5" />
+            <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
+              ← Student View
+            </Link>
+          </div>
         </header>
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl border border-[#E4E2DA] p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#FDECEC] border border-[#F2C2C2] text-[#C93B3B] mx-auto flex items-center justify-center">
+          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 text-[#C93B3B] dark:text-[#FCA5A5] mx-auto flex items-center justify-center">
               <ShieldAlert className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-[18px] font-bold text-[#141413]">Access Restricted</h1>
-              <p className="text-[13.5px] text-[#6B6860] mt-1.5 leading-relaxed">
-                <span className="font-mono-tabular font-semibold text-[#141413]">{user.email}</span>{' '}
+              <h1 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                Access Restricted
+              </h1>
+              <p className="text-[13.5px] text-[#6B6860] dark:text-[#9C9990] mt-1.5 leading-relaxed">
+                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                  {user.email}
+                </span>{' '}
                 is not in <code className="font-mono-tabular">admin_users</code>. Ask an Owner to
                 add your BITS email in Settings &amp; Team.
               </p>
@@ -368,14 +383,14 @@ export default function AdminPage() {
             <div className="flex flex-col gap-2">
               <Link
                 to="/"
-                className="w-full rounded-xl bg-[#141413] text-white font-semibold text-[13.5px] py-2.5"
+                className="w-full rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] font-semibold text-[13.5px] py-2.5"
               >
                 Back to Shuttle Booking
               </Link>
               <button
                 type="button"
                 onClick={signOut}
-                className="w-full rounded-xl border border-[#E4E2DA] bg-[#F6F5F0] text-[#5C5A52] font-semibold text-[13px] py-2 cursor-pointer"
+                className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] font-semibold text-[13px] py-2 cursor-pointer"
               >
                 Sign out
               </button>
@@ -389,11 +404,11 @@ export default function AdminPage() {
   const roleBadge = ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.gate
 
   return (
-    <div className="min-h-dvh bg-[#F6F5F0] text-[#141413] flex flex-col">
-      {/* Dark Charcoal Header matching Mockup #2 right + Role Badge */}
-      <header className="sticky top-0 z-30 bg-[#141413] text-white border-b border-white/10">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
+      {/* Dark Charcoal Header matching Mockup #2 right + Role Badge + Theme Toggle */}
+      <header className="sticky top-0 z-30 bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926]">
+        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <Link
               to="/"
               className="p-1.5 -ml-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition"
@@ -401,7 +416,7 @@ export default function AdminPage() {
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
-            <h1 className="text-[16px] sm:text-[17px] font-extrabold tracking-wide uppercase truncate">
+            <h1 className="text-[15.5px] sm:text-[17px] font-extrabold tracking-wide uppercase truncate">
               BPHC ADMIN
             </h1>
             <span
@@ -413,13 +428,14 @@ export default function AdminPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle variant="admin" className="!p-1.5" />
             <button
               type="button"
               onClick={() => fetchAll({ silent: true })}
               className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1 text-[12px] font-semibold text-white transition cursor-pointer"
               title="Refresh live data"
             >
-              <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
               <span>Live</span>
               <RefreshCw
                 className={`w-3 h-3 text-white/70 ${refreshing ? 'animate-spin' : ''}`}
@@ -428,9 +444,9 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Role-Filtered Tab Bar (Hidden for Gate Volunteers who only use Gate Check-In) */}
+        {/* Role-Filtered Tab Bar */}
         {visibleTabs.length > 1 ? (
-          <div className="bg-[#FAF9F5] border-t border-[#E4E2DA] border-b border-[#E4E2DA] text-[#141413]">
+          <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
             <nav
               aria-label="Admin sections"
               className="max-w-3xl mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
@@ -453,8 +469,8 @@ export default function AdminPage() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition cursor-pointer ${
                       active
-                        ? 'bg-[#141413] text-white shadow-xs'
-                        : 'bg-white border border-[#E4E2DA] text-[#5C5A52] hover:text-[#141413]'
+                        ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
+                        : 'bg-white dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -463,10 +479,10 @@ export default function AdminPage() {
                       <span
                         className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
                           active
-                            ? 'bg-white/20 text-white'
+                            ? 'bg-white/20 dark:bg-[#141413]/15 text-white dark:text-[#141413]'
                             : tab.id === 'utr'
-                              ? 'bg-[#FEF3E2] text-[#B45309]'
-                              : 'bg-[#ECEAE3] text-[#141413]'
+                              ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#F59E0B]'
+                              : 'bg-[#ECEAE3] dark:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC]'
                         }`}
                       >
                         {badge}
@@ -478,13 +494,13 @@ export default function AdminPage() {
             </nav>
           </div>
         ) : (
-          <div className="bg-[#FAF9F5] border-t border-[#E4E2DA] border-b border-[#E4E2DA] text-[#141413]">
+          <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
             <div className="max-w-3xl mx-auto px-4 py-2 flex items-center justify-between text-[12.5px]">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#141413]">
-                <ClipboardCheck className="w-4 h-4 text-[#0F6E4A]" />
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#141413] dark:text-[#F4F2EC]">
+                <ClipboardCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
                 <span>Main Gate Check-In</span>
               </span>
-              <span className="font-mono-tabular text-[11.5px] text-[#6B6860] truncate max-w-[55%]">
+              <span className="font-mono-tabular text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate max-w-[55%]">
                 {user.email}
               </span>
             </div>
@@ -499,13 +515,13 @@ export default function AdminPage() {
             className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xl flex items-center gap-2 ${
               toast.kind === 'error'
                 ? 'bg-[#C93B3B] text-white'
-                : 'bg-[#141413] text-white'
+                : 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
             }`}
           >
             {toast.kind === 'error' ? (
               <AlertCircle className="w-4 h-4 shrink-0" />
             ) : (
-              <Check className="w-4 h-4 text-[#34D399] shrink-0" />
+              <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0" />
             )}
             <span>{toast.msg}</span>
           </div>
@@ -517,12 +533,12 @@ export default function AdminPage() {
           <div className="space-y-3 animate-pulse">
             {role !== 'gate' && (
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
-                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
-                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
+                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
               </div>
             )}
-            <div className="h-44 rounded-2xl bg-white border border-[#E4E2DA]" />
+            <div className="h-44 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
           </div>
         ) : effectiveTab === 'utr' && (role === 'owner' || role === 'ops') ? (
           <UtrQueueTab

@@ -95,12 +95,14 @@ export default function WaitlistTab({
 
   if (groups.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center space-y-2">
-        <div className="w-11 h-11 rounded-2xl bg-[#F6F5F0] border border-[#E4E2DA] text-[#6B6860] mx-auto flex items-center justify-center">
+      <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center space-y-2">
+        <div className="w-11 h-11 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] mx-auto flex items-center justify-center">
           <Users className="w-5 h-5" />
         </div>
-        <p className="text-[15px] font-bold text-[#141413]">No students on the waitlist</p>
-        <p className="text-[13px] text-[#6B6860]">
+        <p className="text-[15px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+          No students on the waitlist
+        </p>
+        <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990]">
           When a bus fills up and students tap &ldquo;Join Waitlist&rdquo;, they&apos;ll appear grouped by slot here.
         </p>
       </div>
@@ -116,24 +118,24 @@ export default function WaitlistTab({
         return (
           <section
             key={busId}
-            className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden"
+            className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden"
           >
             {/* Group Header */}
-            <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3] space-y-3">
+            <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="font-bold text-[15px] text-[#141413]">
+                  <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
                     {route?.name || 'Shuttle Slot'} · Bus #{bus?.bus_number || 1}
                   </h3>
                   {bus && (
-                    <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
+                    <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                       {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)} ·{' '}
                       {formatFare(bus.fare)}
                     </p>
                   )}
                 </div>
 
-                <span className="shrink-0 font-mono-tabular text-[12px] font-bold bg-[#FEF3E2] border border-[#F5D399] text-[#B45309] px-2.5 py-1 rounded-full">
+                <span className="shrink-0 font-mono-tabular text-[12px] font-bold bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-1 rounded-full">
                   {items.length} waiting
                 </span>
               </div>
@@ -143,7 +145,7 @@ export default function WaitlistTab({
                 <button
                   type="button"
                   onClick={() => handleCopyNumbers(items)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] bg-white hover:border-[#141413] text-[#141413] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Copy WhatsApp Numbers</span>
@@ -152,9 +154,9 @@ export default function WaitlistTab({
                 <button
                   type="button"
                   onClick={() => handleCopyAlertMessage(bus, route)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] bg-white hover:border-[#141413] text-[#141413] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 text-[#0F6E4A]" />
+                  <MessageSquare className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
                   <span>Copy Ready Alert Message</span>
                 </button>
 
@@ -162,7 +164,7 @@ export default function WaitlistTab({
                   <button
                     type="button"
                     onClick={() => onDuplicateBus(bus)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
                     <span>+ Add Bus #{nextBusNum}</span>
@@ -172,7 +174,7 @@ export default function WaitlistTab({
             </div>
 
             {/* Waitlisted Students */}
-            <div className="divide-y divide-[#F1EFE8]">
+            <div className="divide-y divide-[#F1EFE8] dark:divide-[#232220]">
               {items.map((entry, idx) => (
                 <div
                   key={entry.id}
@@ -180,16 +182,18 @@ export default function WaitlistTab({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono-tabular text-[11.5px] text-[#8A877E]">
+                      <span className="font-mono-tabular text-[11.5px] text-[#8A877E] dark:text-[#7E7B73]">
                         #{idx + 1}
                       </span>
-                      <span className="font-semibold text-[#141413]">{entry.name}</span>
-                      <span className="text-[#C5C2B7]">•</span>
-                      <span className="font-mono-tabular text-[12px] text-[#5C5A52]">
+                      <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                        {entry.name}
+                      </span>
+                      <span className="text-[#C5C2B7] dark:text-[#4A4842]">•</span>
+                      <span className="font-mono-tabular text-[12px] text-[#5C5A52] dark:text-[#B8B5AC]">
                         {entry.bits_id}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 flex-wrap text-[12px] text-[#6B6860]">
+                    <div className="mt-0.5 flex items-center gap-2 flex-wrap text-[12px] text-[#6B6860] dark:text-[#9C9990]">
                       <span>Drop: {entry.drop_stop || '—'}</span>
                       {entry.phone && (
                         <>
@@ -198,7 +202,7 @@ export default function WaitlistTab({
                             href={`https://wa.me/91${entry.phone.replace(/\D/g, '')}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] hover:underline"
+                            className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
                           >
                             <Phone className="w-3 h-3" />
                             {entry.phone}
@@ -214,8 +218,8 @@ export default function WaitlistTab({
                     onClick={() => handleToggleNotified(entry)}
                     className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold border transition cursor-pointer ${
                       entry.notified
-                        ? 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]'
-                        : 'bg-[#FAF9F5] text-[#6B6860] border-[#DFDDD4] hover:border-[#141413]'
+                        ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
+                        : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] text-[#6B6860] dark:text-[#9C9990] border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC]'
                     }`}
                   >
                     {entry.notified && <Check className="w-3 h-3" />}

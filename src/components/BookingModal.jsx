@@ -197,35 +197,35 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="booking-modal-title"
     >
       <div
-        className="w-full sm:max-w-[460px] max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-[460px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 pt-4 pb-3.5 border-b border-[#EFECE4] shrink-0">
+        <div className="px-5 pt-4 pb-3.5 border-b border-[#EFECE4] dark:border-[#2A2926] shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] bg-[#E8F5EE] px-2 py-0.5 rounded-full">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] dark:text-[#10B981] bg-[#E8F5EE] dark:bg-[#10B981]/15 px-2 py-0.5 rounded-full">
                   Step {step} of 2
                 </span>
-                <span className="text-[12px] text-[#78756C]">
+                <span className="text-[12px] text-[#78756C] dark:text-[#9C9990]">
                   {step === 1 ? 'Passenger Details' : 'UPI Payment & Screenshot'}
                 </span>
               </div>
               <h2
                 id="booking-modal-title"
-                className="text-[18px] font-bold text-[#141413] mt-1.5 truncate"
+                className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1.5 truncate"
               >
                 {bus.boarding_point || 'BPHC Main Gate'} → {route?.name || 'Shuttle'}
               </h2>
-              <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
+              <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                 {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)} · Bus #
                 {bus.bus_number || 1} · {formatFare(bus.fare)}
               </p>
@@ -234,7 +234,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] hover:text-[#141413] transition cursor-pointer"
+              className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer"
               aria-label="Close booking modal"
             >
               <X className="w-5 h-5" />
@@ -245,7 +245,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         {/* Body */}
         <div className="overflow-y-auto px-5 py-4 flex-1">
           {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3.5 py-2.5 text-[13px] text-[#B91C1C]">
+            <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] text-[#B91C1C] dark:text-[#FCA5A5]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -255,7 +255,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
             <form id="booking-step1-form" onSubmit={handleNextStep} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                     Full Name
                   </label>
                   <input
@@ -264,27 +264,27 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Aarav Sharma"
-                    className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2.5 text-[14px] text-[#141413] focus:outline-none focus:border-[#141413]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
+                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                     BITS Email
                   </label>
                   <input
                     type="email"
                     readOnly
                     value={user?.email || ''}
-                    className="w-full rounded-xl border border-[#EAE8E0] bg-[#F6F5F0] px-3 py-2.5 font-mono-tabular text-[12.5px] text-[#6B6860] cursor-not-allowed"
+                    className="w-full rounded-xl border border-[#EAE8E0] dark:border-[#232220] bg-[#F6F5F0] dark:bg-[#121211] px-3 py-2.5 font-mono-tabular text-[12.5px] text-[#6B6860] dark:text-[#9C9990] cursor-not-allowed"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                    BITS ID <span className="text-[#C93B3B]">*</span>
+                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                    BITS ID <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
                   <input
                     type="text"
@@ -293,13 +293,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                     onChange={(e) => setBitsId(e.target.value.toUpperCase())}
                     placeholder="2024A7PS0123H"
                     maxLength={16}
-                    className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2.5 font-mono-tabular text-[13.5px] uppercase text-[#141413] focus:outline-none focus:border-[#141413]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[13.5px] uppercase text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                    WhatsApp Number (10 digits) <span className="text-[#C93B3B]">*</span>
+                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                    WhatsApp Number (10 digits){' '}
+                    <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -308,19 +309,19 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="9876543210"
-                    className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2.5 font-mono-tabular text-[14px] text-[#141413] focus:outline-none focus:border-[#141413]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                  Drop Stop <span className="text-[#C93B3B]">*</span>
+                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                  Drop Stop <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                 </label>
                 <select
                   value={dropStop}
                   onChange={(e) => setDropStop(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2.5 text-[14px] text-[#141413] focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                 >
                   {stops.map((stop) => (
                     <option key={stop} value={stop}>
@@ -331,7 +332,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] mb-1.5">
+                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5">
                   Luggage Estimate
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -344,8 +345,8 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         onClick={() => setLuggage(opt)}
                         className={`rounded-xl px-3 py-2 text-[13px] font-medium border text-left transition cursor-pointer ${
                           active
-                            ? 'bg-[#141413] text-white border-[#141413]'
-                            : 'bg-[#FAF9F5] text-[#4A4842] border-[#E4E2DA] hover:border-[#C5C2B7]'
+                            ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] border-[#141413] dark:border-[#F4F2EC]'
+                            : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] text-[#4A4842] dark:text-[#B8B5AC] border-[#E4E2DA] dark:border-[#2A2926] hover:border-[#C5C2B7] dark:hover:border-[#3D3C38]'
                         }`}
                       >
                         {opt}
@@ -356,40 +357,41 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                  Flight / Train # <span className="text-[#8A877E] font-normal">(optional)</span>
+                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                  Flight / Train #{' '}
+                  <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
                 </label>
                 <input
                   type="text"
                   value={flightOrTrain}
                   onChange={(e) => setFlightOrTrain(e.target.value)}
                   placeholder="e.g. 6E 2145 or 12723 Telangana Exp"
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2.5 text-[14px] text-[#141413] focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                 />
               </div>
 
               {/* Refund policy */}
-              <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3.5 space-y-2.5">
+              <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-2.5">
                 <div className="flex items-start gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#0F6E4A] shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#4A4842]">
+                    <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#4A4842] dark:text-[#D6D3C9]">
                       Confirmation &amp; Refund Policy
                     </p>
-                    <p className="text-[12.5px] leading-relaxed text-[#5C5A52] mt-0.5">
+                    <p className="text-[12.5px] leading-relaxed text-[#5C5A52] dark:text-[#9C9990] mt-0.5">
                       {refundPolicy}
                     </p>
                   </div>
                 </div>
 
-                <label className="flex items-start gap-2.5 pt-2 border-t border-[#E4E2DA] cursor-pointer select-none">
+                <label className="flex items-start gap-2.5 pt-2 border-t border-[#E4E2DA] dark:border-[#2A2926] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={agreed}
                     onChange={(e) => setAgreed(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded accent-[#0F6E4A] cursor-pointer"
+                    className="mt-0.5 h-4 w-4 rounded accent-[#0F6E4A] dark:accent-[#10B981] cursor-pointer"
                   />
-                  <span className="text-[12.5px] font-medium text-[#141413]">
+                  <span className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC]">
                     I agree to the confirmation and refund policy above.
                   </span>
                 </label>
@@ -398,17 +400,17 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           ) : (
             <form id="booking-step2-form" onSubmit={handleSubmitBooking} className="space-y-4">
               {/* Exact Fare Banner */}
-              <div className="rounded-2xl bg-[#F6F5F0] border border-[#E4E2DA] p-4 flex items-center justify-between">
+              <div className="rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-4 flex items-center justify-between">
                 <div>
-                  <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#6B6860]">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#6B6860] dark:text-[#9C9990]">
                     Amount Payable via UPI
                   </p>
-                  <p className="font-mono-tabular text-[28px] font-bold text-[#141413] leading-tight mt-0.5">
+                  <p className="font-mono-tabular text-[28px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-0.5">
                     {formatFare(bus.fare)}
                   </p>
                 </div>
-                <div className="text-right text-[12px] text-[#6B6860]">
-                  <p className="font-mono-tabular font-semibold text-[#141413]">
+                <div className="text-right text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+                  <p className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                     {bitsId.toUpperCase()}
                   </p>
                   <p>{dropStop}</p>
@@ -416,18 +418,19 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               </div>
 
               {/* Dynamic UPI QR + Copyable UPI ID */}
-              <div className="rounded-2xl border border-[#E4E2DA] bg-white p-4 flex flex-col items-center text-center">
-                <p className="text-[12px] font-semibold text-[#5C5A52] mb-3">
+              <div className="rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white dark:bg-[#1B1B19] p-4 flex flex-col items-center text-center">
+                <p className="text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-3">
                   Scan with GPay, PhonePe, Paytm, or any UPI app
                 </p>
 
-                <div className="p-2.5 rounded-2xl bg-white border border-[#E4E2DA] shadow-xs">
+                {/* CRITICAL: Always crisp white padded square even in Dark Mode */}
+                <div className="bg-white p-2.5 rounded-xl border border-[#E4E2DA] shadow-xs">
                   {useUploadedQr ? (
                     <img
                       src={config.qr_url}
                       alt="BPHC Shuttle UPI QR Code"
                       onError={() => setQrImgFailed(true)}
-                      className="w-44 h-44 object-contain rounded-lg"
+                      className="w-44 h-44 object-contain rounded-lg bg-white"
                     />
                   ) : (
                     <QrCodeCanvas
@@ -438,24 +441,24 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   )}
                 </div>
 
-                <div className="mt-3.5 w-full flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] px-3 py-2">
+                <div className="mt-3.5 w-full flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
                   <div className="text-left min-w-0">
-                    <p className="text-[10.5px] uppercase tracking-wider text-[#78756C] font-semibold">
+                    <p className="text-[10.5px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
                       UPI ID
                     </p>
-                    <p className="font-mono-tabular text-[13px] font-semibold text-[#141413] truncate">
+                    <p className="font-mono-tabular text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] truncate">
                       {upiId}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyUpi}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white border border-[#DFDDD4] hover:border-[#141413] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] transition cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
                   >
                     {copiedUpi ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#0F6E4A]" />
-                        <span className="text-[#0F6E4A]">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                        <span className="text-[#0F6E4A] dark:text-[#10B981]">Copied</span>
                       </>
                     ) : (
                       <>
@@ -468,7 +471,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
                 <a
                   href={upiDeepLink}
-                  className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] hover:bg-[#D9EFE2] border border-[#B8DFCD] text-[#0F6E4A] font-semibold text-[13.5px] py-2.5 px-4 transition"
+                  className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[13.5px] py-2.5 px-4 transition"
                 >
                   <Smartphone className="w-4 h-4" />
                   <span>Open UPI App to Pay {formatFare(bus.fare)}</span>
@@ -479,10 +482,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               {/* Required Payment Screenshot Upload */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[12.5px] font-bold text-[#141413]">
-                    Upload Payment Screenshot <span className="text-[#C93B3B]">*</span>
+                  <label className="text-[12.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                    Upload Payment Screenshot{' '}
+                    <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
-                  <span className="font-mono-tabular text-[11px] text-[#78756C]">
+                  <span className="font-mono-tabular text-[11px] text-[#78756C] dark:text-[#9C9990]">
                     Image · Max 5MB
                   </span>
                 </div>
@@ -497,36 +501,36 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 />
 
                 {proofFile && proofPreviewUrl ? (
-                  <div className="rounded-2xl border border-[#B8DFCD] bg-[#E8F5EE]/45 p-3 flex items-center gap-3">
+                  <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/45 dark:bg-[#10B981]/10 p-3 flex items-center gap-3">
                     <img
                       src={proofPreviewUrl}
                       alt="Payment screenshot preview"
-                      className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] bg-white shrink-0"
+                      className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[#0F6E4A] text-[12px] font-bold">
+                      <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
                         <Check className="w-3.5 h-3.5" />
                         <span>Screenshot attached</span>
                       </div>
-                      <p className="text-[12.5px] font-medium text-[#141413] truncate mt-0.5">
+                      <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
                         {proofFile.name}
                       </p>
-                      <p className="font-mono-tabular text-[11px] text-[#6B6860]">
+                      <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
                         {formatFileSize(proofFile.size)}
                       </p>
                       <div className="mt-2 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="text-[12px] font-semibold text-[#141413] underline cursor-pointer"
+                          className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer"
                         >
                           Change
                         </button>
-                        <span className="text-[#C5C2B7]">·</span>
+                        <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
                         <button
                           type="button"
                           onClick={handleClearScreenshot}
-                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                           <span>Remove</span>
@@ -538,31 +542,32 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] hover:border-[#0F6E4A] bg-[#FAF9F5] hover:bg-[#F3F8F5] px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition cursor-pointer"
+                    className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] dark:border-[#2E2D2A] hover:border-[#0F6E4A] dark:hover:border-[#10B981] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#F3F8F5] dark:hover:bg-[#10B981]/10 px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-white border border-[#E4E2DA] text-[#0F6E4A] flex items-center justify-center shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#0F6E4A] dark:text-[#10B981] flex items-center justify-center shadow-xs">
                       <ImagePlus className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-[13.5px] font-bold text-[#141413]">
+                      <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
                         Tap to Upload Payment Screenshot
                       </p>
-                      <p className="text-[12px] text-[#78756C] mt-0.5">
+                      <p className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-0.5">
                         Screenshot of your GPay / PhonePe / Paytm receipt (max 5MB)
                       </p>
                     </div>
                   </button>
                 )}
 
-                <p className="text-[11.5px] text-[#78756C] mt-1.5">
+                <p className="text-[11.5px] text-[#78756C] dark:text-[#9C9990] mt-1.5">
                   Stored privately—only BPHC Shuttle organizers can view your receipt to verify payment.
                 </p>
               </div>
 
               {/* Optional UTR / Note */}
               <div>
-                <label className="block text-[12px] font-semibold text-[#5C5A52] mb-1">
-                  UTR / Note <span className="text-[#8A877E] font-normal">(optional)</span>
+                <label className="block text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                  UTR / Note{' '}
+                  <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
                 </label>
                 <input
                   id="input-utr-note"
@@ -571,7 +576,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   value={optionalNote}
                   onChange={(e) => setOptionalNote(e.target.value)}
                   placeholder="Optional UPI ref or note"
-                  className="w-full rounded-xl border border-[#E4E2DA] bg-[#FAF9F5] focus:bg-white px-3 py-2 font-mono-tabular text-[13px] text-[#141413] focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] focus:bg-white dark:focus:bg-[#141413] px-3 py-2 font-mono-tabular text-[13px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                 />
               </div>
             </form>
@@ -579,20 +584,20 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         </div>
 
         {/* Footer CTA */}
-        <div className="px-5 py-3.5 border-t border-[#EFECE4] bg-[#FAF9F6] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-[#FAF9F6] dark:bg-[#131312] flex items-center justify-between gap-3 shrink-0">
           {step === 1 ? (
             <>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#ECEAE3] transition cursor-pointer"
+                className="rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="booking-step1-form"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] hover:bg-[#262624] text-white font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
               >
                 <span>Continue to UPI</span>
                 <ArrowRight className="w-4 h-4" />
@@ -607,7 +612,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   setError('')
                   setStep(1)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#ECEAE3] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back</span>
@@ -616,7 +621,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 type="submit"
                 form="booking-step2-form"
                 disabled={submitting || !proofFile}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-50 text-white font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
               >
                 {submitting ? (
                   <>

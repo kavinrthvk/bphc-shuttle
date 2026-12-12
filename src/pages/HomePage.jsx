@@ -121,7 +121,6 @@ export default function HomePage() {
     if (!availableDates.length) return
     setSelectedDate((prev) => {
       if (prev && availableDates.includes(prev)) return prev
-      // Prefer a date that actually has buses for the selected route
       const routeBusDate = buses.find((b) => b.route_id === selectedRouteId)?.travel_date
       return routeBusDate || availableDates[0]
     })
@@ -204,7 +203,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#F6F5F0] text-[#141413] flex flex-col">
+    <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
       <TopBar totalBooked={totalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-12">
@@ -212,7 +211,7 @@ export default function HomePage() {
         {routes.length > 0 && (
           <nav
             aria-label="Shuttle routes"
-            className="bg-[#ECEAE3] p-1 rounded-full flex items-center gap-1 overflow-x-auto no-scrollbar"
+            className="bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1 overflow-x-auto no-scrollbar"
           >
             {routes.map((route) => {
               const active = route.id === selectedRouteId
@@ -224,8 +223,8 @@ export default function HomePage() {
                   onClick={() => setSelectedRouteId(route.id)}
                   className={`flex-auto rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] font-semibold whitespace-nowrap transition cursor-pointer ${
                     active
-                      ? 'bg-[#141413] text-white shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
-                      : 'text-[#5C5A52] hover:text-[#141413]'
+                      ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
+                      : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                   }`}
                 >
                   {route.name}
@@ -238,8 +237,8 @@ export default function HomePage() {
         {/* Active Route Subtitle + Live Refresh */}
         {activeRoute && (
           <div className="mt-3 flex items-center justify-between gap-2 px-0.5">
-            <p className="text-[12px] text-[#6B6860] truncate">
-              <span className="font-mono-tabular font-semibold text-[#141413]">
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] truncate">
+              <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                 BPHC → {activeRoute.code}
               </span>
               {activeRoute.subtitle ? ` · ${activeRoute.subtitle}` : ''}
@@ -251,7 +250,7 @@ export default function HomePage() {
               type="button"
               onClick={() => fetchData({ silent: true })}
               disabled={refreshing}
-              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] hover:text-[#141413] transition cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer shrink-0"
               aria-label="Refresh live seats"
             >
               <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
@@ -278,11 +277,13 @@ export default function HomePage() {
                 onClick={() => setSelectedDate(isoDate)}
                 className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition cursor-pointer ${
                   active
-                    ? 'bg-white border-[1.5px] border-[#0F6E4A] text-[#141413] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
-                    : 'bg-[#FAF9F5] border border-[#E4E2DA] text-[#6B6860] font-medium hover:border-[#CBC8BC] hover:text-[#141413]'
+                    ? 'bg-white dark:bg-[#171716] border-[1.5px] border-[#0F6E4A] dark:border-[#10B981] text-[#141413] dark:text-[#F4F2EC] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
+                    : 'bg-[#FAF9F5] dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] font-medium hover:border-[#CBC8BC] dark:hover:border-[#3D3C38] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                 }`}
               >
-                {active && <span className="w-2 h-2 rounded-full bg-[#0F6E4A]" />}
+                {active && (
+                  <span className="w-2 h-2 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                )}
                 <span>{active ? formatDateWithDay(isoDate) : formatDateShort(isoDate)}</span>
               </button>
             )
@@ -291,7 +292,7 @@ export default function HomePage() {
 
         {/* Error banner */}
         {error && (
-          <div className="mt-4 rounded-2xl bg-[#FDECEC] border border-[#F2C2C2] p-4 text-[13.5px] text-[#B91C1C] flex items-center justify-between gap-3">
+          <div className="mt-4 rounded-2xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 p-4 text-[13.5px] text-[#B91C1C] dark:text-[#FCA5A5] flex items-center justify-between gap-3">
             <span>{error}</span>
             <button
               type="button"
@@ -309,23 +310,23 @@ export default function HomePage() {
             [1, 2].map((n) => (
               <div
                 key={n}
-                className="bg-white rounded-[20px] border border-[#E4E2DA] p-5 space-y-4 animate-pulse"
+                className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-5 space-y-4 animate-pulse"
               >
                 <div className="flex justify-between items-center">
-                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3]" />
-                  <div className="h-5 w-16 rounded-full bg-[#F6F5F0]" />
-                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3]" />
+                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3] dark:bg-[#262523]" />
+                  <div className="h-5 w-16 rounded-full bg-[#F6F5F0] dark:bg-[#22211F]" />
+                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3] dark:bg-[#262523]" />
                 </div>
-                <div className="h-4 w-56 rounded bg-[#ECEAE3]" />
+                <div className="h-4 w-56 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7]" />
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
+                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
                 </div>
-                <div className="h-3 w-full rounded-full bg-[#F0EEE7]" />
-                <div className="pt-3 border-t border-dashed border-[#E4E2DA] flex justify-between items-center">
-                  <div className="h-7 w-16 rounded bg-[#ECEAE3]" />
-                  <div className="h-10 w-32 rounded-xl bg-[#ECEAE3]" />
+                <div className="h-3 w-full rounded-full bg-[#F0EEE7] dark:bg-[#22211F]" />
+                <div className="pt-3 border-t border-dashed border-[#E4E2DA] dark:border-[#2A2926] flex justify-between items-center">
+                  <div className="h-7 w-16 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
+                  <div className="h-10 w-32 rounded-xl bg-[#ECEAE3] dark:bg-[#262523]" />
                 </div>
               </div>
             ))
@@ -344,29 +345,29 @@ export default function HomePage() {
               />
             ))
           ) : (
-            <div className="bg-white rounded-[20px] border border-[#E4E2DA] p-7 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] border border-[#E4E2DA] text-[#6B6860] mx-auto flex items-center justify-center">
+            <div className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-7 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] mx-auto flex items-center justify-center">
                 {buses.length === 0 ? (
                   <Bus className="w-6 h-6" />
                 ) : (
                   <Calendar className="w-6 h-6" />
                 )}
               </div>
-              <h2 className="mt-3.5 text-[16px] font-bold text-[#141413]">
+              <h2 className="mt-3.5 text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC]">
                 No shuttles scheduled for {formatDateShort(selectedDate)}
               </h2>
-              <p className="mt-1.5 text-[13.5px] text-[#6B6860] max-w-sm mx-auto leading-relaxed">
+              <p className="mt-1.5 text-[13.5px] text-[#6B6860] dark:text-[#9C9990] max-w-sm mx-auto leading-relaxed">
                 {buses.length === 0
                   ? 'Winter Break shuttle slots will appear here as soon as organizers publish them.'
-                  : `Try picking another departure date or switching to another route tab.`}
+                  : 'Try picking another departure date or switching to another route tab.'}
               </p>
 
               {isAdmin && (
                 <Link
                   to="/admin"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] text-white text-[13px] font-semibold px-4 py-2.5 transition"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] text-[13px] font-semibold px-4 py-2.5 transition"
                 >
-                  <Shield className="w-3.5 h-3.5 text-[#34D399]" />
+                  <Shield className="w-3.5 h-3.5 text-[#34D399] dark:text-[#0F6E4A]" />
                   <span>Open Admin Portal to Add Buses</span>
                 </Link>
               )}
@@ -375,10 +376,11 @@ export default function HomePage() {
         </section>
 
         {/* Subtle Transit Policy & Support Footer */}
-        <footer className="mt-8 pt-5 border-t border-[#E4E2DA] text-[12px] text-[#78756C] space-y-2">
+        <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926] text-[12px] text-[#78756C] dark:text-[#9C9990] space-y-2">
           {config?.refund_policy && (
             <p className="leading-relaxed">
-              <span className="font-semibold text-[#5C5A52]">Policy:</span> {config.refund_policy}
+              <span className="font-semibold text-[#5C5A52] dark:text-[#C5C2B8]">Policy:</span>{' '}
+              {config.refund_policy}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -394,7 +396,7 @@ export default function HomePage() {
                 }
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0F6E4A] hover:underline"
+                className="inline-flex items-center gap-1 font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>WhatsApp Support</span>

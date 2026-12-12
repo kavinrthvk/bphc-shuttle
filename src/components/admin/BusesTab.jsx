@@ -77,8 +77,8 @@ export default function BusesTab({
             onClick={() => setRouteFilter('all')}
             className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
               routeFilter === 'all'
-                ? 'bg-[#141413] text-white'
-                : 'bg-white border border-[#E4E2DA] text-[#5C5A52]'
+                ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
             }`}
           >
             All Routes ({buses.length})
@@ -90,8 +90,8 @@ export default function BusesTab({
               onClick={() => setRouteFilter(r.id)}
               className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
                 routeFilter === r.id
-                  ? 'bg-[#141413] text-white'
-                  : 'bg-white border border-[#E4E2DA] text-[#5C5A52]'
+                  ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                  : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
               }`}
             >
               {r.name}
@@ -102,7 +102,7 @@ export default function BusesTab({
         <button
           type="button"
           onClick={() => setEditingBus('new')}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Bus</span>
@@ -110,15 +110,17 @@ export default function BusesTab({
       </div>
 
       {visibleBuses.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center space-y-3">
-          <p className="text-[14.5px] font-semibold text-[#141413]">No bus slots created yet</p>
-          <p className="text-[13px] text-[#6B6860]">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center space-y-3">
+          <p className="text-[14.5px] font-semibold text-[#141413] dark:text-[#F4F2EC]">
+            No bus slots created yet
+          </p>
+          <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990]">
             Add your first Winter Break shuttle slot with fare, capacity, photos, and timing.
           </p>
           <button
             type="button"
             onClick={() => setEditingBus('new')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white text-[13px] font-semibold px-4 py-2.5 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] text-[13px] font-semibold px-4 py-2.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Create First Bus</span>
@@ -137,70 +139,75 @@ export default function BusesTab({
             return (
               <div
                 key={bus.id}
-                className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden"
+                className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden"
               >
-                {/* Card Header (matching Quick Edit card in Mockup #2) */}
-                <div className="px-4 py-3 bg-[#FAF9F5] border-b border-[#ECEAE3] flex items-center justify-between gap-2">
+                <div className="px-4 py-3 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-[15px] text-[#141413]">
+                      <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
                         Bus #{bus.bus_number || 1} · {route?.name || bus.route_id}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
                           bus.status === 'confirmed'
-                            ? 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]'
+                            ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
                             : bus.status === 'full'
-                              ? 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]'
+                              ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45'
                               : bus.status === 'paused' || bus.status === 'cancelled'
-                                ? 'bg-[#FDECEC] text-[#B91C1C] border-[#F2C2C2]'
-                                : 'bg-white text-[#141413] border-[#DFDDD4]'
+                                ? 'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45'
+                                : 'bg-white dark:bg-[#22211F] text-[#141413] dark:text-[#F4F2EC] border-[#DFDDD4] dark:border-[#33322E]'
                         }`}
                       >
                         {bus.status}
                       </span>
                     </div>
-                    <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
+                    <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                       {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)} →{' '}
-                      {formatTime12h(bus.arrival_time)} ({formatDuration(bus.departure_time, bus.arrival_time, bus.duration_label)})
+                      {formatTime12h(bus.arrival_time)} (
+                      {formatDuration(bus.departure_time, bus.arrival_time, bus.duration_label)})
                     </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setEditingBus(bus)}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DFDDD4] bg-white hover:border-[#141413] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] transition cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit</span>
                   </button>
                 </div>
 
-                {/* Spec Rows matching Mockup #2 right */}
-                <div className="divide-y divide-[#F1EFE8] px-4 text-[13.5px]">
+                <div className="divide-y divide-[#F1EFE8] dark:divide-[#232220] px-4 text-[13.5px]">
                   <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-[#6B6860]">Fare</span>
-                    <span className="font-mono-tabular font-bold text-[#141413]">
+                    <span className="text-[#6B6860] dark:text-[#9C9990]">Fare</span>
+                    <span className="font-mono-tabular font-bold text-[#141413] dark:text-[#F4F2EC]">
                       {formatFare(bus.fare)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-[#6B6860]">Seats Booked / Capacity</span>
-                    <span className="font-mono-tabular font-semibold text-[#141413]">
+                    <span className="text-[#6B6860] dark:text-[#9C9990]">
+                      Seats Booked / Capacity
+                    </span>
+                    <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                       {booked}/{bus.capacity}{' '}
-                      <span className="text-[#78756C] font-normal">
+                      <span className="text-[#78756C] dark:text-[#9C9990] font-normal">
                         ({bus.confirm_threshold_pct || 70}% confirm)
                       </span>
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#6B6860]">Vehicle &amp; Agency</span>
-                    <span className="text-right font-medium text-[#141413] truncate">
+                    <span className="text-[#6B6860] dark:text-[#9C9990]">
+                      Vehicle &amp; Agency
+                    </span>
+                    <span className="text-right font-medium text-[#141413] dark:text-[#F4F2EC] truncate">
                       {bus.vehicle_type || '—'} · {bus.agency_name || '—'}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-[#6B6860]">Bus Photos ({photos.length})</span>
+                    <span className="text-[#6B6860] dark:text-[#9C9990]">
+                      Bus Photos ({photos.length})
+                    </span>
                     {photos.length > 0 ? (
                       <div className="flex items-center gap-1.5">
                         {photos.slice(0, 3).map((src, idx) => (
@@ -208,18 +215,20 @@ export default function BusesTab({
                             key={`${src}-${idx}`}
                             src={src}
                             alt=""
-                            className="w-9 h-6 rounded object-cover border border-[#E4E2DA]"
+                            className="w-9 h-6 rounded object-cover border border-[#E4E2DA] dark:border-[#2A2926]"
                           />
                         ))}
                       </div>
                     ) : (
-                      <span className="text-[12px] text-[#8A877E]">None uploaded</span>
+                      <span className="text-[12px] text-[#8A877E] dark:text-[#7E7B73]">
+                        None uploaded
+                      </span>
                     )}
                   </div>
                   {(bus.driver_name || bus.bus_plate) && (
                     <div className="py-2.5 flex items-center justify-between gap-2 text-[12.5px]">
-                      <span className="text-[#6B6860]">Driver / Plate</span>
-                      <span className="font-mono-tabular text-[#141413] truncate">
+                      <span className="text-[#6B6860] dark:text-[#9C9990]">Driver / Plate</span>
+                      <span className="font-mono-tabular text-[#141413] dark:text-[#F4F2EC] truncate">
                         {[bus.driver_name, bus.driver_phone, bus.bus_plate]
                           .filter(Boolean)
                           .join(' · ')}
@@ -228,12 +237,11 @@ export default function BusesTab({
                   )}
                 </div>
 
-                {/* Action Bar matching Mockup #2 right */}
-                <div className="px-4 py-3 border-t border-[#F1EFE8] flex flex-wrap items-center gap-2">
+                <div className="px-4 py-3 border-t border-[#F1EFE8] dark:border-[#232220] flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => onDuplicateBus(bus)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] text-white font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
                     <span>+ Add Bus #{(Number(bus.bus_number) || 1) + 1}</span>
@@ -243,23 +251,23 @@ export default function BusesTab({
                     type="button"
                     disabled={busyId === bus.id}
                     onClick={() => handleTogglePause(bus)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] bg-white hover:bg-[#F6F5F0] text-[#141413] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] hover:bg-[#F6F5F0] dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer"
                   >
                     {isPaused ? (
                       <>
-                        <Play className="w-3.5 h-3.5 text-[#0F6E4A]" />
+                        <Play className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
                         <span>Resume</span>
                       </>
                     ) : (
                       <>
-                        <Pause className="w-3.5 h-3.5 text-[#D97706]" />
+                        <Pause className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B]" />
                         <span>Pause</span>
                       </>
                     )}
                   </button>
 
                   {waiting > 0 && (
-                    <span className="ml-auto font-mono-tabular text-[11.5px] font-semibold bg-[#FEF3E2] border border-[#F5D399] text-[#B45309] px-2.5 py-1 rounded-full">
+                    <span className="ml-auto font-mono-tabular text-[11.5px] font-semibold bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-1 rounded-full">
                       Waitlist: {waiting}
                     </span>
                   )}
@@ -409,23 +417,27 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
     }
   }
 
+  const inputCls =
+    'w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC] px-3 py-2 text-[13.5px] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]'
+  const labelCls = 'block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1'
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-[540px] max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-[540px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between shrink-0">
-          <h3 className="text-[17px] font-bold text-[#141413]">
+        <div className="px-5 py-4 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-center justify-between shrink-0">
+          <h3 className="text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC]">
             {isEdit ? `Edit Bus #${bus.bus_number || 1}` : 'Create New Bus Slot'}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -433,20 +445,15 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
 
         <form onSubmit={handleSave} className="p-5 space-y-4 overflow-y-auto flex-1">
           {error && (
-            <div className="rounded-xl bg-[#FDECEC] border border-[#F2C2C2] px-3.5 py-2.5 text-[13px] text-[#B91C1C]">
+            <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] text-[#B91C1C] dark:text-[#FCA5A5]">
               {error}
             </div>
           )}
 
-          {/* Route, Bus #, Status */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Route</label>
-              <select
-                value={routeId}
-                onChange={(e) => setRouteId(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13.5px]"
-              >
+              <label className={labelCls}>Route</label>
+              <select value={routeId} onChange={(e) => setRouteId(e.target.value)} className={inputCls}>
                 {routes.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name} ({r.code})
@@ -455,111 +462,103 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
               </select>
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Bus #</label>
+              <label className={labelCls}>Bus #</label>
               <input
                 type="number"
                 min={1}
                 value={busNumber}
                 onChange={(e) => setBusNumber(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               />
             </div>
           </div>
 
-          {/* Date, Times, Duration */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Date</label>
+              <label className={labelCls}>Date</label>
               <input
                 type="date"
                 required
                 value={travelDate}
                 onChange={(e) => setTravelDate(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+                className={`${inputCls} !px-2.5 font-mono-tabular text-[12.5px]`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Departure</label>
+              <label className={labelCls}>Departure</label>
               <input
                 type="time"
                 required
                 value={departureTime}
                 onChange={(e) => handleTimeChange('dep', e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+                className={`${inputCls} !px-2.5 font-mono-tabular text-[12.5px]`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Arrival</label>
+              <label className={labelCls}>Arrival</label>
               <input
                 type="time"
                 required
                 value={arrivalTime}
                 onChange={(e) => handleTimeChange('arr', e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[12.5px]"
+                className={`${inputCls} !px-2.5 font-mono-tabular text-[12.5px]`}
               />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Duration</label>
+              <label className={labelCls}>Duration</label>
               <input
                 type="text"
                 value={durationLabel}
                 onChange={(e) => setDurationLabel(e.target.value)}
                 placeholder="1h 30m"
-                className="w-full rounded-xl border border-[#DFDDD4] px-2.5 py-2 font-mono-tabular text-[13px]"
+                className={`${inputCls} !px-2.5 font-mono-tabular text-[13px]`}
               />
             </div>
           </div>
 
-          {/* Agency, Vehicle, Boarding Point */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Vehicle Type
-              </label>
+              <label className={labelCls}>Vehicle Type</label>
               <input
                 type="text"
                 required
                 value={vehicleType}
                 onChange={(e) => setVehicleType(e.target.value)}
                 placeholder="13-Seater AC Urbania"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Agency Name
-              </label>
+              <label className={labelCls}>Agency Name</label>
               <input
                 type="text"
                 required
                 value={agencyName}
                 onChange={(e) => setAgencyName(e.target.value)}
                 placeholder="Rishi Travels"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Boarding Point
-              </label>
+              <label className={labelCls}>Boarding Point</label>
               <input
                 type="text"
                 required
                 value={boardingPoint}
                 onChange={(e) => setBoardingPoint(e.target.value)}
                 placeholder="BPHC Main Gate"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13.5px]"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">Status</label>
+              <label className={labelCls}>Status</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[13.5px]"
+                className={`${inputCls} font-mono-tabular`}
               >
                 {BUS_STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
@@ -571,10 +570,10 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
           </div>
 
           {/* Capacity, Fare, Confirm % */}
-          <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3.5 space-y-3">
+          <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                   Seat Capacity
                 </label>
                 <input
@@ -583,11 +582,11 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                   max={80}
                   value={capacity}
                   onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                  className={`${inputCls} font-mono-tabular text-[14px] font-bold`}
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                   Dynamic Fare (₹)
                 </label>
                 <input
@@ -595,11 +594,11 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                   min={0}
                   value={fare}
                   onChange={(e) => setFare(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                  className={`${inputCls} font-mono-tabular text-[14px] font-bold`}
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-semibold text-[#4A4842] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                   Confirm %
                 </label>
                 <input
@@ -608,13 +607,15 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                   max={100}
                   value={confirmPct}
                   onChange={(e) => setConfirmPct(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 font-mono-tabular text-[14px] font-bold"
+                  className={`${inputCls} font-mono-tabular text-[14px] font-bold`}
                 />
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-semibold text-[#78756C] mr-1">Presets:</span>
+              <span className="text-[11px] font-semibold text-[#78756C] dark:text-[#9C9990] mr-1">
+                Presets:
+              </span>
               {CAPACITY_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -622,8 +623,8 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                   onClick={() => setCapacity(preset)}
                   className={`rounded-full px-2.5 py-0.5 font-mono-tabular text-[11.5px] font-semibold border transition cursor-pointer ${
                     Number(capacity) === preset
-                      ? 'bg-[#141413] text-white border-[#141413]'
-                      : 'bg-white text-[#5C5A52] border-[#DFDDD4]'
+                      ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] border-[#141413] dark:border-[#F4F2EC]'
+                      : 'bg-white dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] border-[#DFDDD4] dark:border-[#2A2926]'
                   }`}
                 >
                   {preset}-seater
@@ -634,7 +635,7 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
 
           {/* Feature Tags */}
           <div>
-            <label className="block text-[12px] font-semibold text-[#4A4842] mb-1.5">
+            <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5">
               Feature Tags
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
@@ -647,8 +648,8 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                     onClick={() => toggleFeature(tag)}
                     className={`rounded-full px-3 py-1 text-[12px] font-medium border transition cursor-pointer ${
                       active
-                        ? 'bg-[#141413] text-white border-[#141413]'
-                        : 'bg-[#FAF9F5] text-[#5C5A52] border-[#DFDDD4]'
+                        ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] border-[#141413] dark:border-[#F4F2EC]'
+                        : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] border-[#DFDDD4] dark:border-[#2A2926]'
                     }`}
                   >
                     {tag}
@@ -668,12 +669,12 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                   }
                 }}
                 placeholder="Add custom tag (e.g. Water Bottle)"
-                className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-1.5 text-[13px]"
+                className={`${inputCls} !py-1.5 text-[13px] flex-1`}
               />
               <button
                 type="button"
                 onClick={addCustomFeature}
-                className="rounded-xl border border-[#DFDDD4] bg-[#F6F5F0] hover:bg-[#ECEAE3] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
+                className="rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#22211F] hover:bg-[#ECEAE3] dark:hover:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-3 py-1.5 text-[12.5px] font-semibold cursor-pointer"
               >
                 Add
               </button>
@@ -683,39 +684,33 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
           {/* Driver Details */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Driver Name
-              </label>
+              <label className={labelCls}>Driver Name</label>
               <input
                 type="text"
                 value={driverName}
                 onChange={(e) => setDriverName(e.target.value)}
                 placeholder="Rajesh"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 text-[13px]"
+                className={`${inputCls} text-[13px]`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Driver Phone
-              </label>
+              <label className={labelCls}>Driver Phone</label>
               <input
                 type="tel"
                 value={driverPhone}
                 onChange={(e) => setDriverPhone(e.target.value)}
                 placeholder="+91 98480 12345"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+                className={`${inputCls} font-mono-tabular text-[13px]`}
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-                Bus Plate
-              </label>
+              <label className={labelCls}>Bus Plate</label>
               <input
                 type="text"
                 value={busPlate}
                 onChange={(e) => setBusPlate(e.target.value.toUpperCase())}
                 placeholder="TS07 UA 4821"
-                className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px] uppercase"
+                className={`${inputCls} font-mono-tabular text-[13px] uppercase`}
               />
             </div>
           </div>
@@ -723,11 +718,11 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
           {/* Multi-Photo Upload to bus-media */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[12px] font-semibold text-[#4A4842] flex items-center gap-1.5">
+              <label className="text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5" />
                 <span>Bus Photos ({photos.length})</span>
               </label>
-              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] hover:bg-[#D9EFE2] border border-[#B8DFCD] text-[#0F6E4A] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-semibold px-3 py-1 cursor-pointer transition">
                 {uploading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -755,7 +750,7 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                 {photos.map((url, idx) => (
                   <div
                     key={`${url}-${idx}`}
-                    className="relative aspect-[16/10] rounded-xl overflow-hidden border border-[#E4E2DA] bg-[#F6F5F0]"
+                    className="relative aspect-[16/10] rounded-xl overflow-hidden border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C]"
                   >
                     <img src={url} alt="" className="w-full h-full object-cover" />
                     <button
@@ -770,24 +765,25 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
                 ))}
               </div>
             ) : (
-              <p className="text-[12px] text-[#8A877E] rounded-xl border border-dashed border-[#DFDDD4] p-3 text-center">
-                Upload 3 real exterior &amp; interior photos directly to Supabase Storage (<code className="font-mono-tabular">bus-media</code>).
+              <p className="text-[12px] text-[#8A877E] dark:text-[#7E7B73] rounded-xl border border-dashed border-[#DFDDD4] dark:border-[#2E2D2A] p-3 text-center">
+                Upload 3 real exterior &amp; interior photos directly to Supabase Storage (
+                <code className="font-mono-tabular">bus-media</code>).
               </p>
             )}
           </div>
 
-          <div className="pt-2 flex justify-end gap-2 border-t border-[#EFECE4]">
+          <div className="pt-2 flex justify-end gap-2 border-t border-[#EFECE4] dark:border-[#2A2926]">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+              className="rounded-xl px-4 py-2 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || uploading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{isEdit ? 'Save Changes' : 'Create Bus'}</span>

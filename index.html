@@ -16,8 +16,23 @@
       rel="stylesheet"
     />
     <title>BPHC Shuttle — BITS Hyderabad Student Transit</title>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('bphc-shuttle-theme');
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark =
+            stored === 'dark' || (stored !== 'light' && prefersDark);
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#0E0E0D' : '#F6F5F0');
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#F6F5F0] text-[#141413] antialiased selection:bg-[#0F6E4A]/15 selection:text-[#0F6E4A]">
+  <body class="bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] antialiased selection:bg-[#0F6E4A]/15 dark:selection:bg-[#10B981]/25 selection:text-[#0F6E4A] dark:selection:text-[#10B981]">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

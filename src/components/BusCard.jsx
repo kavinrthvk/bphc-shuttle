@@ -34,25 +34,25 @@ export default function BusCard({
   const isCompactDots = capacity > 17
 
   return (
-    <article className="bg-white rounded-[20px] border border-[#E4E2DA] shadow-[0_1px_3px_rgba(20,20,19,0.04)] overflow-visible">
+    <article className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_1px_3px_rgba(20,20,19,0.04)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.35)] overflow-hidden">
       <div className="p-4 sm:p-5 pb-3.5">
         {/* Time Row: 06:00 AM --- (1h 30m) --- 07:30 AM */}
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono-tabular text-[20px] sm:text-[22px] font-bold tracking-tight text-[#141413] whitespace-nowrap">
+          <span className="font-mono-tabular text-[20px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
             {formatTime12h(bus.departure_time)}
           </span>
 
           <div className="flex-1 flex items-center gap-1.5 min-w-[70px] px-1">
-            <span className="flex-1 border-t border-dashed border-[#D8D5CC]" />
+            <span className="flex-1 border-t border-dashed border-[#D8D5CC] dark:border-[#2E2D2A]" />
             {duration && (
-              <span className="shrink-0 font-mono-tabular text-[11px] font-medium text-[#6B6860] bg-[#FAF9F5] border border-[#E4E2DA] rounded-full px-2.5 py-0.5">
+              <span className="shrink-0 font-mono-tabular text-[11px] font-medium text-[#6B6860] dark:text-[#9C9990] bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] rounded-full px-2.5 py-0.5">
                 {duration}
               </span>
             )}
-            <span className="flex-1 border-t border-dashed border-[#D8D5CC]" />
+            <span className="flex-1 border-t border-dashed border-[#D8D5CC] dark:border-[#2E2D2A]" />
           </div>
 
-          <span className="font-mono-tabular text-[20px] sm:text-[22px] font-bold tracking-tight text-[#141413] whitespace-nowrap">
+          <span className="font-mono-tabular text-[20px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
             {formatTime12h(bus.arrival_time)}
           </span>
         </div>
@@ -60,21 +60,21 @@ export default function BusCard({
         {/* Route & Vehicle info */}
         <div className="mt-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] leading-snug">
+            <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug">
               {boardingLabel}{' '}
-              <span className="text-[#78756C] font-normal">→</span>{' '}
+              <span className="text-[#78756C] dark:text-[#9C9990] font-normal">→</span>{' '}
               {routeDestination}
             </h2>
             {Number(bus.bus_number) > 1 && (
-              <span className="shrink-0 font-mono-tabular text-[11px] font-semibold bg-[#F6F5F0] border border-[#E4E2DA] text-[#141413] px-2 py-0.5 rounded-md">
+              <span className="shrink-0 font-mono-tabular text-[11px] font-semibold bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-2 py-0.5 rounded-md">
                 Bus #{bus.bus_number}
               </span>
             )}
           </div>
 
           {vehicleAgency && (
-            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[#6B6860]">
-              <Bus className="w-3.5 h-3.5 text-[#8A877E] shrink-0" />
+            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[#6B6860] dark:text-[#9C9990]">
+              <Bus className="w-3.5 h-3.5 text-[#8A877E] dark:text-[#7E7B73] shrink-0" />
               <span className="truncate">{vehicleAgency}</span>
             </p>
           )}
@@ -90,7 +90,7 @@ export default function BusCard({
                   key={`${src}-${idx}`}
                   type="button"
                   onClick={() => onOpenPhotos(photos, idx, `${boardingLabel} → ${routeDestination}`)}
-                  className="group relative aspect-[16/10] rounded-xl overflow-hidden bg-[#F6F5F0] border border-[#EAE8E0] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141413]/30"
+                  className="group relative aspect-[16/10] rounded-xl overflow-hidden bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#EAE8E0] dark:border-[#2A2926] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141413]/30 dark:focus:ring-[#F4F2EC]/30"
                   aria-label={`View bus photo ${idx + 1} of ${photos.length}`}
                 >
                   <img
@@ -116,7 +116,7 @@ export default function BusCard({
             {features.map((feat) => (
               <span
                 key={feat}
-                className="inline-flex items-center rounded-full bg-[#FAF9F5] border border-[#E4E2DA] px-2.5 py-0.5 text-[11.5px] font-medium text-[#5C5A52]"
+                className="inline-flex items-center rounded-full bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] px-2.5 py-0.5 text-[11.5px] font-medium text-[#5C5A52] dark:text-[#B5B2A8]"
               >
                 {feat}
               </span>
@@ -134,10 +134,10 @@ export default function BusCard({
               {Array.from({ length: capacity }).map((_, i) => {
                 const filled = isFull || i < bookedCount
                 const dotColor = isFull
-                  ? 'bg-[#141413] border-[#141413]'
+                  ? 'bg-[#141413] dark:bg-[#D6D3C9] border-[#141413] dark:border-[#D6D3C9]'
                   : filled
-                    ? 'bg-[#0F6E4A] border-[#0F6E4A]'
-                    : 'bg-white border-[#D6D3C8]'
+                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                    : 'bg-white dark:bg-transparent border-[#D6D3C8] dark:border-[#2E2D2A]'
                 return (
                   <span
                     key={i}
@@ -152,7 +152,7 @@ export default function BusCard({
             </div>
 
             {isFull && (
-              <span className="shrink-0 font-mono-tabular text-[11px] font-bold tracking-tight bg-[#FEF3E2] border border-[#F5D399] text-[#B45309] px-2.5 py-0.5 rounded-full">
+              <span className="shrink-0 font-mono-tabular text-[11px] font-bold tracking-tight bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
                 {capacity}/{capacity} FULL
               </span>
             )}
@@ -160,8 +160,8 @@ export default function BusCard({
 
           <div className="mt-2 flex items-center justify-between gap-2 text-[12.5px]">
             {isFull ? (
-              <p className="text-[#78756C]">
-                <span className="font-mono-tabular font-semibold text-[#141413]">
+              <p className="text-[#78756C] dark:text-[#9C9990]">
+                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                   {capacity}/{capacity}
                 </span>{' '}
                 seats filled
@@ -169,26 +169,26 @@ export default function BusCard({
                   <>
                     {' '}
                     ·{' '}
-                    <span className="font-mono-tabular font-medium text-[#B45309]">
+                    <span className="font-mono-tabular font-medium text-[#B45309] dark:text-[#F59E0B]">
                       {waitlistCount} on waitlist
                     </span>
                   </>
                 )}
               </p>
             ) : isConfirmed ? (
-              <p className="text-[#0F6E4A] font-semibold">
+              <p className="text-[#0F6E4A] dark:text-[#10B981] font-semibold">
                 Confirmed{' '}
                 <span className="font-mono-tabular">
                   ({bookedCount}/{capacity})
                 </span>
               </p>
             ) : (
-              <p className="text-[#6B6860]">
-                <span className="font-mono-tabular font-semibold text-[#141413]">
+              <p className="text-[#6B6860] dark:text-[#9C9990]">
+                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                   {bookedCount}/{capacity}
                 </span>{' '}
                 booked ·{' '}
-                <span className="font-mono-tabular font-semibold text-[#0F6E4A]">
+                <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
                   {remainingToConfirm}
                 </span>{' '}
                 more to confirm ({thresholdPct}%)
@@ -206,17 +206,17 @@ export default function BusCard({
       {/* Bottom Price & Action Bar */}
       <div className="px-4 sm:px-5 pt-2.5 pb-4 flex items-center justify-between gap-3">
         <div>
-          <div className="font-mono-tabular text-[22px] font-bold tracking-tight text-[#141413] leading-none">
+          <div className="font-mono-tabular text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-none">
             {formatFare(bus.fare)}
           </div>
-          <div className="text-[12px] text-[#78756C] mt-1">per seat</div>
+          <div className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-1">per seat</div>
         </div>
 
         {isFull ? (
           <button
             type="button"
             onClick={() => onWaitlist(bus, route)}
-            className="inline-flex items-center justify-center rounded-xl bg-[#FEF3E2] hover:bg-[#FDE6C4] border border-[#D97706] text-[#B45309] font-semibold text-[13.5px] sm:text-[14px] px-4 py-3 active:scale-[0.98] transition cursor-pointer"
+            className="inline-flex items-center justify-center rounded-xl bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[13.5px] sm:text-[14px] px-4 py-3 active:scale-[0.98] transition cursor-pointer"
           >
             Bus Full — Join Waitlist
           </button>
@@ -224,7 +224,7 @@ export default function BusCard({
           <button
             type="button"
             onClick={() => onBook(bus, route)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] hover:bg-[#272725] text-white font-semibold text-[14px] px-5 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#272725] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition cursor-pointer"
           >
             <span>Book Seat</span>
             <ArrowRight className="w-4 h-4" />
