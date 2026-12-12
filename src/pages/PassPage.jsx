@@ -40,7 +40,7 @@ function getStatusMeta(status) {
     }
   }
   return {
-    label: 'PENDING UTR CHECK',
+    label: 'PENDING VERIFICATION',
     badgeClass: 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]',
     icon: Clock,
   }
@@ -190,7 +190,7 @@ export default function PassPage() {
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <p className="font-medium leading-snug">
               Seat reserved! Your pass is ready below—its status will switch to{' '}
-              <span className="font-bold">VERIFIED</span> once organizers verify your UTR.
+              <span className="font-bold">VERIFIED</span> once organizers verify your payment.
             </p>
           </div>
         )}
@@ -364,17 +364,21 @@ export default function PassPage() {
                         </span>
                       </span>
                     </div>
-                    {booking.utr && (
-                      <div className="col-span-2 pt-1 flex items-center justify-between text-[11.5px] text-[#78756C] border-t border-[#F2F0E8]">
-                        <span>
-                          UTR:{' '}
-                          <span className="font-mono-tabular font-medium text-[#4A4842]">
-                            {booking.utr}
+                    {(booking.utr?.trim() || booking.flight_or_train?.trim()) && (
+                      <div className="col-span-2 pt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#78756C] border-t border-[#F2F0E8]">
+                        {booking.utr?.trim() ? (
+                          <span>
+                            Ref:{' '}
+                            <span className="font-mono-tabular font-medium text-[#4A4842]">
+                              {booking.utr.trim()}
+                            </span>
                           </span>
-                        </span>
-                        {booking.flight_or_train && (
+                        ) : (
+                          <span />
+                        )}
+                        {booking.flight_or_train?.trim() && (
                           <span className="font-mono-tabular text-[#4A4842]">
-                            Ref: {booking.flight_or_train}
+                            Flight/Train: {booking.flight_or_train.trim()}
                           </span>
                         )}
                       </div>

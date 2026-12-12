@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Copy,
+  ExternalLink,
+  Image as ImageIcon,
   Loader2,
   Phone,
   Plus,
@@ -9,7 +11,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { createPaymentProofSignedUrl, supabase } from '../../lib/supabase'
 import {
   LUGGAGE_OPTIONS,
   copyToClipboard,
@@ -34,6 +36,49 @@ export default function UtrQueueTab({
   const [busyId, setBusyId] = useState('')
   const [rejectPrompt, setRejectPrompt] = useState(null) // { booking, bus }
   const [manualOpen, setManualOpen] = useState(false)
+
+  // Signed URL cache for private `payment-proofs` screenshots
+  const [signedUrls, setSignedUrls] = useState({})
+  const requestedPathsRef = useRef(new Set())
+  const [proofModal, setProofModal] = useState(null) // { booking, bus, route }
+
+  useEffect(() => {
+    const paths = Array.from(
+      new Set(
+        bookings
+          .map((bk) => bk.payment_proof_url)
+          .filter((p) => Boolean(p) && !requestedPathsRef.current.has(p))
+      )
+    )
+    if (!paths.length) return
+
+    let cancelled = false
+    for (const p of paths) requestedPathsRef.current.add(p)
+
+    Promise.all(
+      paths.map(async (path) => {
+        try {
+          const url = await createPaymentProofSignedUrl(path, 3600)
+          return [path, url]
+        } catch {
+          return [path, '']
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return
+      setSignedUrls((prev) => {
+        const next = { ...prev }
+        for (const [path, url] of entries) {
+          if (url) next[path] = url
+        }
+        return next
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [bookings])
 
   const busMap = useMemo(() => {
     const m = {}
@@ -84,6 +129,21 @@ export default function UtrQueueTab({
     })
   }, [bookings, busFilter, statusFilter, search])
 
+  const handleOpenProof = async (booking, bus, route) => {
+    setProofModal({ booking, bus, route })
+    const path = booking.payment_proof_url
+    if (path && !signedUrls[path]) {
+      try {
+        const url = await createPaymentProofSignedUrl(path, 3600)
+        if (url) {
+          setSignedUrls((prev) => ({ ...prev, [path]: url }))
+        }
+      } catch (err) {
+        onToast(err?.message || 'Could not load payment screenshot', 'error')
+      }
+    }
+  }
+
   const handleApprove = async (booking) => {
     setBusyId(booking.id)
     try {
@@ -92,6 +152,9 @@ export default function UtrQueueTab({
         .update({ status: 'verified' })
         .eq('id', booking.id)
       if (error) throw error
+      if (proofModal?.booking?.id === booking.id) {
+        setProofModal(null)
+      }
       onToast(`Approved ${booking.name} (${booking.bits_id})`)
       await onReload()
     } catch (err) {
@@ -104,6 +167,9 @@ export default function UtrQueueTab({
   const executeReject = async (booking, reopenBus = false) => {
     setBusyId(booking.id)
     setRejectPrompt(null)
+    if (proofModal?.booking?.id === booking.id) {
+      setProofModal(null)
+    }
     try {
       const { error } = await supabase
         .from('shuttle_bookings')
@@ -117,7 +183,7 @@ export default function UtrQueueTab({
           .update({ status: 'open' })
           .eq('id', booking.bus_id)
         if (busErr) throw busErr
-        onToast(`Rejected UTR & reopened Bus #${busMap[booking.bus_id]?.bus_number || 1}`)
+        onToast(`Rejected & reopened Bus #${busMap[booking.bus_id]?.bus_number || 1}`)
       } else {
         onToast(`Rejected booking for ${booking.name}`)
       }
@@ -132,6 +198,7 @@ export default function UtrQueueTab({
   const handleRejectClick = (booking) => {
     const bus = busMap[booking.bus_id]
     if (bus && bus.status === 'full') {
+      setProofModal(null)
       setRejectPrompt({ booking, bus })
       return
     }
@@ -167,7 +234,7 @@ export default function UtrQueueTab({
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E4E2DA] p-3.5">
-          <p className="text-[11px] font-medium text-[#78756C]">Pending UTR</p>
+          <p className="text-[11px] font-medium text-[#78756C]">Pending</p>
           <p className="font-mono-tabular text-[24px] font-bold text-[#141413] leading-tight mt-1 flex items-center gap-1.5">
             <span>{kpis.pending}</span>
             {kpis.pending > 0 && (
@@ -207,7 +274,7 @@ export default function UtrQueueTab({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search UTR, BITS ID, name, phone..."
+              placeholder="Search BITS ID, name, pass code, phone, or note..."
               className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] pl-9 pr-3 py-2 text-[13.5px] focus:outline-none focus:bg-white focus:border-[#141413]"
             />
           </div>
@@ -268,7 +335,7 @@ export default function UtrQueueTab({
         <h2 className="text-[15.5px] font-bold text-[#141413]">
           {statusFilter === 'pending'
             ? 'Pending UPI Verification'
-            : 'Bookings & UPI Verification'}
+            : 'Verification Queue'}
         </h2>
         <span className="font-mono-tabular text-[12px] text-[#78756C]">
           {filtered.length} shown
@@ -287,6 +354,8 @@ export default function UtrQueueTab({
             const route = bus ? routeMap[bus.route_id] : null
             const st = String(bk.status || 'pending').toLowerCase()
             const isBusy = busyId === bk.id
+            const proofPath = bk.payment_proof_url
+            const proofSignedUrl = proofPath ? signedUrls[proofPath] : ''
 
             return (
               <div
@@ -309,28 +378,36 @@ export default function UtrQueueTab({
                     </div>
 
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860]">
-                      <span className="font-mono-tabular text-[#4A4842]">
-                        UTR: <strong className="text-[#141413]">{bk.utr || '—'}</strong>
-                      </span>
-                      {bk.utr && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await copyToClipboard(bk.utr)
-                            onToast('UTR copied')
-                          }}
-                          className="text-[#78756C] hover:text-[#141413] cursor-pointer"
-                          aria-label="Copy UTR"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <span>·</span>
                       <span className="font-mono-tabular font-semibold text-[#141413]">
                         {formatFare(bk.fare_paid ?? bus?.fare)}
                       </span>
                       <span>·</span>
                       <span className="font-mono-tabular">Seat {padTwo(bk.seat_number)}</span>
+                      {bk.pass_code && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono-tabular text-[#4A4842]">{bk.pass_code}</span>
+                        </>
+                      )}
+                      {bk.utr?.trim() && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono-tabular text-[#4A4842] inline-flex items-center gap-1">
+                            Ref: <strong className="text-[#141413]">{bk.utr.trim()}</strong>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await copyToClipboard(bk.utr.trim())
+                                onToast('Reference copied')
+                              }}
+                              className="text-[#78756C] hover:text-[#141413] cursor-pointer"
+                              aria-label="Copy reference"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -366,8 +443,29 @@ export default function UtrQueueTab({
                   )}
                 </div>
 
-                {/* Action Pills matching Mockup #2 right */}
+                {/* Action Pills + Payment Screenshot Thumbnail/Button */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {proofPath && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenProof(bk, bus, route)}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#DFDDD4] bg-[#FAF9F5] hover:border-[#141413] hover:bg-white text-[#141413] font-semibold text-[12.5px] pl-1.5 pr-3.5 py-1 transition cursor-pointer"
+                    >
+                      {proofSignedUrl ? (
+                        <img
+                          src={proofSignedUrl}
+                          alt="Payment proof"
+                          className="w-6 h-6 rounded-full object-cover border border-[#E4E2DA]"
+                        />
+                      ) : (
+                        <span className="w-6 h-6 rounded-full bg-[#ECEAE3] flex items-center justify-center">
+                          <ImageIcon className="w-3.5 h-3.5 text-[#6B6860]" />
+                        </span>
+                      )}
+                      <span>View Screenshot</span>
+                    </button>
+                  )}
+
                   {st !== 'verified' && (
                     <button
                       type="button"
@@ -411,6 +509,119 @@ export default function UtrQueueTab({
               </div>
             )
           })}
+        </div>
+      )}
+
+      {/* Full Payment Screenshot Viewer Modal */}
+      {proofModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/70 backdrop-blur-[2px] p-0 sm:p-4"
+          onClick={() => setProofModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payment screenshot verification"
+        >
+          <div
+            className="w-full sm:max-w-[480px] max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[#EFECE4] flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h3 className="font-bold text-[15.5px] text-[#141413]">
+                    {proofModal.booking.name}
+                  </h3>
+                  <span className="font-mono-tabular text-[12.5px] text-[#6B6860]">
+                    {proofModal.booking.bits_id}
+                  </span>
+                </div>
+                <p className="font-mono-tabular text-[12px] text-[#6B6860] mt-0.5">
+                  Expected: <strong className="text-[#141413]">{formatFare(proofModal.booking.fare_paid ?? proofModal.bus?.fare)}</strong>
+                  {proofModal.bus && (
+                    <>
+                      {' '}
+                      · {formatDateShort(proofModal.bus.travel_date)}{' '}
+                      {formatTime12h(proofModal.bus.departure_time)} · Bus #
+                      {proofModal.bus.bus_number || 1}
+                    </>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofModal(null)}
+                className="p-1.5 rounded-lg text-[#6B6860] hover:bg-[#F6F5F0] cursor-pointer"
+                aria-label="Close screenshot"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 bg-[#F6F5F0] overflow-y-auto flex-1 flex flex-col items-center justify-center min-h-[260px]">
+              {signedUrls[proofModal.booking.payment_proof_url] ? (
+                <>
+                  <img
+                    src={signedUrls[proofModal.booking.payment_proof_url]}
+                    alt={`Payment proof from ${proofModal.booking.name}`}
+                    className="max-h-[60vh] w-auto max-w-full rounded-xl border border-[#E4E2DA] bg-white shadow-sm object-contain"
+                  />
+                  <a
+                    href={signedUrls[proofModal.booking.payment_proof_url]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-[#5C5A52] hover:text-[#141413]"
+                  >
+                    <span>Open full image</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </>
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-[#6B6860] text-[13px]">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Loading private screenshot...</span>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-[#EFECE4] bg-white flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setProofModal(null)}
+                className="rounded-xl px-3.5 py-2 text-[13px] font-semibold text-[#5C5A52] hover:bg-[#F6F5F0] cursor-pointer"
+              >
+                Close
+              </button>
+
+              <div className="flex items-center gap-2">
+                {String(proofModal.booking.status || '').toLowerCase() !== 'rejected' && (
+                  <button
+                    type="button"
+                    disabled={busyId === proofModal.booking.id}
+                    onClick={() => handleRejectClick(proofModal.booking)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Reject</span>
+                  </button>
+                )}
+                {String(proofModal.booking.status || '').toLowerCase() !== 'verified' && (
+                  <button
+                    type="button"
+                    disabled={busyId === proofModal.booking.id}
+                    onClick={() => handleApprove(proofModal.booking)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                  >
+                    {busyId === proofModal.booking.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                    <span>Approve</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -536,7 +747,9 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
       const { error: insertErr } = await supabase.from('shuttle_bookings').insert({
         bus_id: busId,
         name: name.trim(),
-        student_email: studentEmail.trim().toLowerCase() || `${bitsId.trim().toLowerCase()}@hyderabad.bits-pilani.ac.in`,
+        student_email:
+          studentEmail.trim().toLowerCase() ||
+          `${bitsId.trim().toLowerCase()}@hyderabad.bits-pilani.ac.in`,
         bits_id: bitsId.trim().toUpperCase(),
         phone: phone.replace(/\D/g, ''),
         drop_stop: dropStop || stops[0] || 'Destination',
@@ -553,7 +766,6 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
 
       if (insertErr) throw insertErr
 
-      // Auto-mark bus full if active seats reached capacity
       if (selectedBus && busBookings.length + 1 >= Number(selectedBus.capacity || 0)) {
         await supabase.from('shuttle_buses').update({ status: 'full' }).eq('id', busId)
       }
@@ -739,7 +951,7 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
 
           <div>
             <label className="block text-[12px] font-semibold text-[#4A4842] mb-1">
-              Payment Reference / UTR / Cash Note
+              Payment Reference / Cash Note
             </label>
             <input
               type="text"

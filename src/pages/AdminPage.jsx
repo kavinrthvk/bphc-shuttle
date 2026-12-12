@@ -22,7 +22,7 @@ import GateCheckInTab from '../components/admin/GateCheckInTab'
 import SettingsTeamTab from '../components/admin/SettingsTeamTab'
 
 const TABS = [
-  { id: 'utr', label: 'UTR Queue', icon: Clock },
+  { id: 'utr', label: 'Verification Queue', icon: Clock },
   { id: 'buses', label: 'Buses & Slots', icon: Bus },
   { id: 'waitlist', label: 'Waitlist', icon: Users },
   { id: 'checkin', label: 'Gate Check-In', icon: ClipboardCheck },

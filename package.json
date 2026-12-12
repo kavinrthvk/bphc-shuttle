@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "html5-qrcode": "^2.3.9",
     "lucide-react": "^1.91.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

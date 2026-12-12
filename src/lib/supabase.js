@@ -8,6 +8,8 @@ const supabaseKey =
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
 
 export const BUS_MEDIA_BUCKET = 'bus-media'
+export const PAYMENT_PROOFS_BUCKET = 'payment-proofs'
+export const MAX_PAYMENT_PROOF_BYTES = 5 * 1024 * 1024 // 5MB
 
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
@@ -21,11 +23,21 @@ export const supabase = createClient(
   }
 )
 
+function extractFileExt(file) {
+  const fromName = (file?.name || '').split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (fromName && fromName.length <= 5 && fromName !== (file?.name || '').toLowerCase()) {
+    return fromName
+  }
+  const fromMime = (file?.type || '').split('/')[1]?.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (fromMime === 'jpeg') return 'jpg'
+  return fromMime || 'jpg'
+}
+
 /**
- * Upload an image to the `bus-media` storage bucket and return its public URL.
+ * Upload an image to the public `bus-media` storage bucket and return its public URL.
  */
 export async function uploadToBusMedia(file, folder = 'buses') {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const ext = extractFileExt(file)
   const safeBase = file.name
     .replace(/\.[^/.]+$/, '')
     .toLowerCase()
@@ -48,4 +60,55 @@ export async function uploadToBusMedia(file, folder = 'buses') {
 
   const { data } = supabase.storage.from(BUS_MEDIA_BUCKET).getPublicUrl(path)
   return data.publicUrl
+}
+
+/**
+ * Upload a payment screenshot to the private `payment-proofs` bucket at `${userId}/${Date.now()}.${ext}`.
+ * Returns the storage path (to be passed as `p_payment_proof_url` to `book_seat`).
+ */
+export async function uploadPaymentProof(file, userId) {
+  if (!file) throw new Error('Please choose a payment screenshot to upload.')
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new Error('Payment proof must be an image file (PNG, JPG, WebP, etc.).')
+  }
+  if (file.size > MAX_PAYMENT_PROOF_BYTES) {
+    throw new Error('Screenshot must be 5MB or smaller.')
+  }
+  if (!userId) {
+    throw new Error('You must be signed in to upload a payment screenshot.')
+  }
+
+  const ext = extractFileExt(file)
+  const path = `${userId}/${Date.now()}.${ext}`
+
+  const { error: uploadError } = await supabase.storage
+    .from(PAYMENT_PROOFS_BUCKET)
+    .upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    })
+
+  if (uploadError) {
+    throw uploadError
+  }
+
+  return path
+}
+
+/**
+ * Generate a temporary signed URL for a private payment proof path.
+ */
+export async function createPaymentProofSignedUrl(path, expiresInSeconds = 3600) {
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path)) return path
+
+  const { data, error } = await supabase.storage
+    .from(PAYMENT_PROOFS_BUCKET)
+    .createSignedUrl(path, expiresInSeconds)
+
+  if (error) {
+    throw error
+  }
+  return data?.signedUrl || ''
 }

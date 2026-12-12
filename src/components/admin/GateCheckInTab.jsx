@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
   CheckSquare,
   Copy,
   Download,
+  Loader2,
   Luggage,
   MapPin,
   Phone,
+  QrCode,
   Search,
   Square,
+  X,
+  XCircle,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
@@ -18,6 +25,9 @@ import {
   formatTime12h,
   padTwo,
 } from '../../lib/format'
+import QrScannerPanel from './QrScannerPanel'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export default function GateCheckInTab({
   buses,
@@ -30,6 +40,12 @@ export default function GateCheckInTab({
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState('')
 
+  // QR Scanner state
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [scanningLookup, setScanningLookup] = useState(false)
+  const [scanResult, setScanResult] = useState(null) // { tone: 'green'|'amber'|'red', headline, detail }
+  const justBoardedIdsRef = useRef(new Set())
+
   useEffect(() => {
     if (!selectedBusId && buses.length > 0) {
       setSelectedBusId(buses[0].id)
@@ -37,6 +53,12 @@ export default function GateCheckInTab({
       setSelectedBusId(buses[0].id)
     }
   }, [buses, selectedBusId])
+
+  const busMap = useMemo(() => {
+    const m = {}
+    for (const b of buses) m[b.id] = b
+    return m
+  }, [buses])
 
   const routeMap = useMemo(() => {
     const m = {}
@@ -80,20 +102,175 @@ export default function GateCheckInTab({
     [manifest]
   )
 
+  const vibrateFeedback = (pattern) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(pattern)
+      }
+    } catch {
+      // ignore unsupported browsers
+    }
+  }
+
+  const verifyAndBoardCode = useCallback(
+    async (rawCode) => {
+      const cleaned = String(rawCode || '')
+        .trim()
+        .replace(/^PASS:\s*/i, '')
+        .trim()
+      if (!cleaned) return
+
+      setScanningLookup(true)
+      try {
+        // Fetch live row from Supabase so concurrent scanners on multiple phones stay accurate
+        let booking = null
+        const byPassCode = await supabase
+          .from('shuttle_bookings')
+          .select('*')
+          .ilike('pass_code', cleaned)
+          .maybeSingle()
+
+        if (!byPassCode.error && byPassCode.data) {
+          booking = byPassCode.data
+        } else if (UUID_REGEX.test(cleaned)) {
+          const byId = await supabase
+            .from('shuttle_bookings')
+            .select('*')
+            .eq('id', cleaned)
+            .maybeSingle()
+          if (!byId.error && byId.data) booking = byId.data
+        } else {
+          // Allow typing BITS ID directly into quick-check
+          const byBits = await supabase
+            .from('shuttle_bookings')
+            .select('*')
+            .ilike('bits_id', cleaned)
+            .eq('bus_id', selectedBusId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          if (!byBits.error && byBits.data) {
+            booking = byBits.data
+          } else {
+            // Check across all buses by BITS ID so wrong-bus warning triggers
+            const byBitsAny = await supabase
+              .from('shuttle_bookings')
+              .select('*')
+              .ilike('bits_id', cleaned)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+            if (!byBitsAny.error && byBitsAny.data) booking = byBitsAny.data
+          }
+        }
+
+        if (!booking) {
+          vibrateFeedback([120, 60, 120])
+          setScanResult({
+            tone: 'red',
+            headline: `INVALID PASS — Not found (${cleaned})`,
+            detail: 'No booking matches this QR code or ID.',
+          })
+          return
+        }
+
+        const status = String(booking.status || 'pending').toLowerCase()
+        const isVerified = status === 'verified' || status === 'confirmed'
+        const bookedBus = busMap[booking.bus_id]
+        const bookedRoute = bookedBus ? routeMap[bookedBus.route_id] : null
+        const busNum = bookedBus?.bus_number || 1
+        const seatLabel = padTwo(booking.seat_number)
+
+        // 1. Check payment verification status
+        if (!isVerified) {
+          vibrateFeedback([120, 60, 120])
+          setScanResult({
+            tone: status === 'pending' ? 'amber' : 'red',
+            headline: 'PAYMENT NOT VERIFIED',
+            detail: `${booking.name} (${booking.bits_id}) · Status: ${status.toUpperCase()} · Ask student to check with Verification Queue.`,
+          })
+          return
+        }
+
+        // 2. Check wrong bus/time mismatch
+        if (booking.bus_id !== selectedBusId) {
+          vibrateFeedback([120, 60, 120])
+          const bookedDate = bookedBus ? formatDateShort(bookedBus.travel_date) : 'Unknown Date'
+          const bookedTime = bookedBus ? formatTime12h(bookedBus.departure_time) : 'Unknown Time'
+          setScanResult({
+            tone: 'red',
+            headline: `Wrong bus — booked for ${bookedDate} ${bookedTime}`,
+            detail: `${booking.name} (${booking.bits_id}) · ${bookedRoute?.name || bookedBus?.route_id || 'Other route'} · Bus #${busNum} Seat ${seatLabel}`,
+          })
+          return
+        }
+
+        // 3. Check duplicate / already boarded
+        if (booking.boarded || justBoardedIdsRef.current.has(booking.id)) {
+          vibrateFeedback([120, 60, 120])
+          setScanResult({
+            tone: 'red',
+            headline: 'ALREADY BOARDED — possible duplicate screenshot',
+            detail: `${booking.name} (${booking.bits_id}) · Bus #${busNum} Seat ${seatLabel} (${booking.pass_code || ''})`,
+          })
+          return
+        }
+
+        // 4. Verified + matches selected bus + not boarded -> mark boarded = true!
+        const { error: updErr } = await supabase
+          .from('shuttle_bookings')
+          .update({ boarded: true })
+          .eq('id', booking.id)
+
+        if (updErr) throw updErr
+
+        justBoardedIdsRef.current.add(booking.id)
+        vibrateFeedback([70])
+        setScanResult({
+          tone: 'green',
+          headline: `BOARDED — ${booking.name}, Bus #${busNum} Seat ${seatLabel}`,
+          detail: `${booking.bits_id} · Drop: ${booking.drop_stop} · Luggage: ${booking.luggage || 'Standard'}`,
+        })
+        await onReload()
+      } catch (err) {
+        setScanResult({
+          tone: 'red',
+          headline: 'Check-In Error',
+          detail: err?.message || 'Could not verify boarding pass. Please retry.',
+        })
+      } finally {
+        setScanningLookup(false)
+      }
+    },
+    [busMap, routeMap, selectedBusId, onReload]
+  )
+
   const handleToggleBoarded = async (booking) => {
     setBusyId(booking.id)
     try {
+      const nextBoarded = !booking.boarded
       const { error } = await supabase
         .from('shuttle_bookings')
-        .update({ boarded: !booking.boarded })
+        .update({ boarded: nextBoarded })
         .eq('id', booking.id)
       if (error) throw error
+      if (nextBoarded) {
+        justBoardedIdsRef.current.add(booking.id)
+      } else {
+        justBoardedIdsRef.current.delete(booking.id)
+      }
       await onReload()
     } catch (err) {
       onToast(err?.message || 'Could not update boarding status', 'error')
     } finally {
       setBusyId('')
     }
+  }
+
+  const handleManualLookupSubmit = (e) => {
+    e.preventDefault()
+    if (!search.trim()) return
+    verifyAndBoardCode(search.trim())
   }
 
   const handleExportCsv = () => {
@@ -109,7 +286,7 @@ export default function GateCheckInTab({
       'Luggage',
       'Flight/Train',
       'Status',
-      'UTR',
+      'Ref/Note',
       'Fare Paid',
       'Boarded',
     ]
@@ -150,7 +327,7 @@ export default function GateCheckInTab({
 
     const lines = manifest.map((bk) => {
       const check = bk.boarded ? '✅' : '⬜'
-      const ver = String(bk.status).toLowerCase() === 'verified' ? '' : ' [PENDING UTR]'
+      const ver = String(bk.status).toLowerCase() === 'verified' ? '' : ' [PENDING]'
       return `${check} #${padTwo(bk.seat_number)} ${bk.name} (${bk.bits_id}) · ${bk.phone || ''} · ${bk.drop_stop} · ${bk.luggage || 'Standard'}${ver}`
     })
 
@@ -168,7 +345,7 @@ export default function GateCheckInTab({
 
   return (
     <div className="space-y-4">
-      {/* Selector & Export Bar */}
+      {/* Selector, Scanner Toggle, Manual Search & Export Bar */}
       <div className="bg-white rounded-2xl border border-[#E4E2DA] p-4 space-y-3">
         <div>
           <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#78756C] mb-1.5">
@@ -176,7 +353,10 @@ export default function GateCheckInTab({
           </label>
           <select
             value={selectedBusId}
-            onChange={(e) => setSelectedBusId(e.target.value)}
+            onChange={(e) => {
+              setSelectedBusId(e.target.value)
+              setScanResult(null)
+            }}
             className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] px-3 py-2.5 text-[13.5px] font-semibold text-[#141413] focus:outline-none focus:bg-white focus:border-[#141413]"
           >
             {buses.map((b) => (
@@ -188,9 +368,9 @@ export default function GateCheckInTab({
           </select>
         </div>
 
-        {/* Boarding Progress */}
+        {/* Boarding Progress + Export Controls */}
         {selectedBus && (
-          <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3 flex items-center justify-between gap-3">
+          <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78756C]">
                 Gate Check-In Progress
@@ -226,17 +406,110 @@ export default function GateCheckInTab({
           </div>
         )}
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#8A877E] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter passenger by name, BITS ID, pass code, or stop..."
-            className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] pl-9 pr-3 py-2 text-[13.5px] focus:outline-none focus:bg-white focus:border-[#141413]"
-          />
+        {/* Camera QR Scanner Button + Manual Pass Code / BITS ID Search */}
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <button
+            id="btn-scan-boarding-qr"
+            type="button"
+            onClick={() => setScannerOpen((prev) => !prev)}
+            className={`shrink-0 inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-[13.5px] px-4 py-2.5 transition cursor-pointer ${
+              scannerOpen
+                ? 'bg-[#C93B3B] hover:bg-[#A92F2F] text-white'
+                : 'bg-[#141413] hover:bg-[#262624] text-white'
+            }`}
+          >
+            {scannerOpen ? (
+              <>
+                <X className="w-4 h-4" />
+                <span>Close Scanner</span>
+              </>
+            ) : (
+              <>
+                <Camera className="w-4 h-4 text-[#34D399]" />
+                <span>Scan Boarding Pass QR</span>
+              </>
+            )}
+          </button>
+
+          <form onSubmit={handleManualLookupSubmit} className="flex-1 flex gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[#8A877E] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Pass code (BPHC-4821), BITS ID, or name..."
+                className="w-full rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] pl-9 pr-3 py-2.5 text-[13.5px] focus:outline-none focus:bg-white focus:border-[#141413]"
+              />
+            </div>
+            {search.trim() && (
+              <button
+                type="submit"
+                disabled={scanningLookup}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#141413] bg-white hover:bg-[#141413] hover:text-white text-[#141413] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                title="Verify & board this Pass Code or BITS ID"
+              >
+                {scanningLookup ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <QrCode className="w-3.5 h-3.5" />
+                )}
+                <span>Verify</span>
+              </button>
+            )}
+          </form>
         </div>
       </div>
+
+      {/* Live Scan Feedback Banner */}
+      {scanResult && (
+        <div
+          role="status"
+          aria-live="assertive"
+          className={`rounded-2xl border p-4 flex items-start justify-between gap-3 shadow-sm ${
+            scanResult.tone === 'green'
+              ? 'bg-[#E8F5EE] border-[#0F6E4A] text-[#0F6E4A]'
+              : scanResult.tone === 'amber'
+                ? 'bg-[#FEF3E2] border-[#D97706] text-[#B45309]'
+                : 'bg-[#FDECEC] border-[#C93B3B] text-[#B91C1C]'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            {scanResult.tone === 'green' ? (
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+            ) : scanResult.tone === 'amber' ? (
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+            ) : (
+              <XCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            )}
+            <div className="min-w-0">
+              <p className="font-bold text-[14.5px] leading-snug">{scanResult.headline}</p>
+              {scanResult.detail && (
+                <p className="text-[12.5px] opacity-90 mt-0.5 leading-snug">
+                  {scanResult.detail}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setScanResult(null)}
+            className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+            aria-label="Dismiss scan alert"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Camera QR Scanner Panel */}
+      {scannerOpen && (
+        <QrScannerPanel
+          onScan={verifyAndBoardCode}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
 
       {/* Passenger Manifest List */}
       {filtered.length === 0 ? (
@@ -300,7 +573,7 @@ export default function GateCheckInTab({
                           : 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]'
                       }`}
                     >
-                      {isVerified ? 'VERIFIED' : 'PENDING UTR'}
+                      {isVerified ? 'VERIFIED' : 'PENDING'}
                     </span>
                   </div>
 
