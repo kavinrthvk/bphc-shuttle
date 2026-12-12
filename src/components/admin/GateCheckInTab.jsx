@@ -28,14 +28,19 @@ import {
 import QrScannerPanel from './QrScannerPanel'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CHECKIN_SELECT =
+  'id, bus_id, name, bits_id, drop_stop, luggage, seat_number, pass_code, status, boarded'
 
 export default function GateCheckInTab({
+  adminRole = 'owner',
   buses,
   routes,
   bookings,
   onReload,
   onToast,
 }) {
+  const isGateOnly = adminRole === 'gate'
+
   const [selectedBusId, setSelectedBusId] = useState(buses[0]?.id || '')
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState('')
@@ -122,11 +127,11 @@ export default function GateCheckInTab({
 
       setScanningLookup(true)
       try {
-        // Fetch live row from Supabase so concurrent scanners on multiple phones stay accurate
+        // Fetch live row from Supabase so concurrent scanners across phones stay accurate
         let booking = null
         const byPassCode = await supabase
           .from('shuttle_bookings')
-          .select('*')
+          .select(CHECKIN_SELECT)
           .ilike('pass_code', cleaned)
           .maybeSingle()
 
@@ -135,7 +140,7 @@ export default function GateCheckInTab({
         } else if (UUID_REGEX.test(cleaned)) {
           const byId = await supabase
             .from('shuttle_bookings')
-            .select('*')
+            .select(CHECKIN_SELECT)
             .eq('id', cleaned)
             .maybeSingle()
           if (!byId.error && byId.data) booking = byId.data
@@ -143,7 +148,7 @@ export default function GateCheckInTab({
           // Allow typing BITS ID directly into quick-check
           const byBits = await supabase
             .from('shuttle_bookings')
-            .select('*')
+            .select(CHECKIN_SELECT)
             .ilike('bits_id', cleaned)
             .eq('bus_id', selectedBusId)
             .order('created_at', { ascending: false })
@@ -155,7 +160,7 @@ export default function GateCheckInTab({
             // Check across all buses by BITS ID so wrong-bus warning triggers
             const byBitsAny = await supabase
               .from('shuttle_bookings')
-              .select('*')
+              .select(CHECKIN_SELECT)
               .ilike('bits_id', cleaned)
               .order('created_at', { ascending: false })
               .limit(1)
@@ -187,7 +192,7 @@ export default function GateCheckInTab({
           setScanResult({
             tone: status === 'pending' ? 'amber' : 'red',
             headline: 'PAYMENT NOT VERIFIED',
-            detail: `${booking.name} (${booking.bits_id}) · Status: ${status.toUpperCase()} · Ask student to check with Verification Queue.`,
+            detail: `${booking.name} (${booking.bits_id}) · Status: ${status.toUpperCase()} · Ask student to check with organizers.`,
           })
           return
         }
@@ -216,13 +221,17 @@ export default function GateCheckInTab({
           return
         }
 
-        // 4. Verified + matches selected bus + not boarded -> mark boarded = true!
-        const { error: updErr } = await supabase
-          .from('shuttle_bookings')
-          .update({ boarded: true })
-          .eq('id', booking.id)
+        if (!booking.pass_code) {
+          throw new Error('This booking does not have a pass code assigned yet.')
+        }
 
-        if (updErr) throw updErr
+        // 4. Verified + matches selected bus + not boarded -> mark_boarded RPC
+        const { error: rpcErr } = await supabase.rpc('mark_boarded', {
+          p_pass_code: booking.pass_code,
+          p_boarded: true,
+        })
+
+        if (rpcErr) throw rpcErr
 
         justBoardedIdsRef.current.add(booking.id)
         vibrateFeedback([70])
@@ -246,14 +255,19 @@ export default function GateCheckInTab({
   )
 
   const handleToggleBoarded = async (booking) => {
+    if (!booking.pass_code) {
+      onToast('Booking has no pass code for mark_boarded RPC', 'error')
+      return
+    }
     setBusyId(booking.id)
     try {
       const nextBoarded = !booking.boarded
-      const { error } = await supabase
-        .from('shuttle_bookings')
-        .update({ boarded: nextBoarded })
-        .eq('id', booking.id)
-      if (error) throw error
+      const { error: rpcErr } = await supabase.rpc('mark_boarded', {
+        p_pass_code: booking.pass_code,
+        p_boarded: nextBoarded,
+      })
+      if (rpcErr) throw rpcErr
+
       if (nextBoarded) {
         justBoardedIdsRef.current.add(booking.id)
       } else {
@@ -274,7 +288,7 @@ export default function GateCheckInTab({
   }
 
   const handleExportCsv = () => {
-    if (!selectedBus) return
+    if (!selectedBus || isGateOnly) return
     const headers = [
       'Seat',
       'Pass Code',
@@ -311,7 +325,7 @@ export default function GateCheckInTab({
   }
 
   const handleCopyWhatsAppManifest = async () => {
-    if (!selectedBus) return
+    if (!selectedBus || isGateOnly) return
     const header = [
       `🚌 *BPHC SHUTTLE MANIFEST — Bus #${padTwo(selectedBus.bus_number || 1)}*`,
       `${selectedRoute?.name || selectedBus.route_id} · ${formatDateWithDay(selectedBus.travel_date)} · ${formatTime12h(selectedBus.departure_time)}`,
@@ -338,14 +352,14 @@ export default function GateCheckInTab({
   if (buses.length === 0) {
     return (
       <div className="bg-white rounded-2xl border border-[#E4E2DA] p-8 text-center text-[13.5px] text-[#6B6860]">
-        Create a bus slot first to manage Main Gate check-in and manifests.
+        No bus slots scheduled yet for Main Gate check-in.
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      {/* Selector, Scanner Toggle, Manual Search & Export Bar */}
+      {/* Selector, Scanner Toggle, Manual Search & Role-Gated Export Bar */}
       <div className="bg-white rounded-2xl border border-[#E4E2DA] p-4 space-y-3">
         <div>
           <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#78756C] mb-1.5">
@@ -368,7 +382,7 @@ export default function GateCheckInTab({
           </select>
         </div>
 
-        {/* Boarding Progress + Export Controls */}
+        {/* Boarding Progress + Export Controls (Owner & Ops only) */}
         {selectedBus && (
           <div className="rounded-xl bg-[#F6F5F0] border border-[#E4E2DA] p-3 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -383,26 +397,28 @@ export default function GateCheckInTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={manifest.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#DFDDD4] hover:border-[#141413] disabled:opacity-40 text-[#141413] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyWhatsAppManifest}
-                disabled={manifest.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-40 text-white font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copy WhatsApp Manifest</span>
-              </button>
-            </div>
+            {!isGateOnly && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={manifest.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#DFDDD4] hover:border-[#141413] disabled:opacity-40 text-[#141413] font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsAppManifest}
+                  disabled={manifest.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] hover:bg-[#0B5A3C] disabled:opacity-40 text-white font-semibold text-[12.5px] px-3 py-2 transition cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy WhatsApp Manifest</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -541,7 +557,9 @@ export default function GateCheckInTab({
                 }`}
               >
                 <div className="pt-0.5 shrink-0">
-                  {isBoarded ? (
+                  {busyId === bk.id ? (
+                    <Loader2 className="w-6 h-6 text-[#0F6E4A] animate-spin" />
+                  ) : isBoarded ? (
                     <CheckSquare className="w-6 h-6 text-[#0F6E4A]" />
                   ) : (
                     <Square className="w-6 h-6 text-[#9C998E]" />

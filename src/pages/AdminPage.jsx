@@ -21,19 +21,45 @@ import WaitlistTab from '../components/admin/WaitlistTab'
 import GateCheckInTab from '../components/admin/GateCheckInTab'
 import SettingsTeamTab from '../components/admin/SettingsTeamTab'
 
-const TABS = [
-  { id: 'utr', label: 'Verification Queue', icon: Clock },
-  { id: 'buses', label: 'Buses & Slots', icon: Bus },
-  { id: 'waitlist', label: 'Waitlist', icon: Users },
-  { id: 'checkin', label: 'Gate Check-In', icon: ClipboardCheck },
-  { id: 'settings', label: 'Settings & Team', icon: Settings },
+const ALL_TABS = [
+  { id: 'utr', label: 'Verification Queue', icon: Clock, roles: ['owner', 'ops'] },
+  { id: 'buses', label: 'Buses & Slots', icon: Bus, roles: ['owner', 'ops'] },
+  { id: 'waitlist', label: 'Waitlist', icon: Users, roles: ['owner', 'ops'] },
+  { id: 'checkin', label: 'Gate Check-In', icon: ClipboardCheck, roles: ['owner', 'ops', 'gate'] },
+  { id: 'settings', label: 'Settings & Team', icon: Settings, roles: ['owner'] },
 ]
 
-export default function AdminPage() {
-  const { user, loading: authLoading, isAdmin, adminLoading, signInWithBitsGoogle, signOut } =
-    useAuth()
+const ROLE_BADGE_STYLES = {
+  owner: {
+    label: 'OWNER',
+    className: 'bg-[#0F6E4A]/30 border-[#34D399]/50 text-[#6EE7B7]',
+  },
+  ops: {
+    label: 'OPS',
+    className: 'bg-[#D97706]/25 border-[#FBBF24]/50 text-[#FDE68A]',
+  },
+  gate: {
+    label: 'GATE',
+    className: 'bg-white/15 border-white/25 text-white',
+  },
+}
 
+const VALID_ROLES = new Set(['owner', 'ops', 'gate'])
+
+export default function AdminPage() {
+  const {
+    user,
+    loading: authLoading,
+    adminRole: ctxRole,
+    adminLoading,
+    signInWithBitsGoogle,
+    signOut,
+  } = useAuth()
+
+  const [role, setRole] = useState(null)
+  const [roleLoading, setRoleLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('utr')
+
   const [routes, setRoutes] = useState([])
   const [buses, setBuses] = useState([])
   const [bookings, setBookings] = useState([])
@@ -52,13 +78,92 @@ export default function AdminPage() {
     }, 3000)
   }, [])
 
+  // Fetch authoritative role on /admin mount via get_admin_role() RPC (with admin_users fallback)
+  useEffect(() => {
+    if (authLoading) return
+    if (!user) {
+      setRole(null)
+      setRoleLoading(false)
+      return
+    }
+
+    let active = true
+    setRoleLoading(true)
+
+    ;(async () => {
+      try {
+        const { data: rpcRole, error: rpcErr } = await supabase.rpc('get_admin_role')
+        const cleanRpc =
+          typeof rpcRole === 'string' ? rpcRole.trim().toLowerCase() : ''
+
+        if (!active) return
+        if (!rpcErr && VALID_ROLES.has(cleanRpc)) {
+          setRole(cleanRpc)
+          setActiveTab(cleanRpc === 'gate' ? 'checkin' : 'utr')
+          setRoleLoading(false)
+          return
+        }
+
+        // Fallback: read from admin_users
+        const { data: row } = await supabase
+          .from('admin_users')
+          .select('role')
+          .ilike('email', user.email.trim().toLowerCase())
+          .maybeSingle()
+
+        if (!active) return
+        const cleanRow =
+          typeof row?.role === 'string' ? row.role.trim().toLowerCase() : ''
+        const resolved = VALID_ROLES.has(cleanRow)
+          ? cleanRow
+          : VALID_ROLES.has(ctxRole || '')
+            ? ctxRole
+            : null
+
+        setRole(resolved)
+        if (resolved) {
+          setActiveTab(resolved === 'gate' ? 'checkin' : 'utr')
+        }
+      } catch {
+        if (!active) return
+        setRole(ctxRole || null)
+        if (ctxRole) {
+          setActiveTab(ctxRole === 'gate' ? 'checkin' : 'utr')
+        }
+      } finally {
+        if (active) setRoleLoading(false)
+      }
+    })()
+
+    return () => {
+      active = false
+    }
+  }, [authLoading, user, ctxRole])
+
+  const visibleTabs = useMemo(() => {
+    if (!role) return []
+    return ALL_TABS.filter((tab) => tab.roles.includes(role))
+  }, [role])
+
+  const effectiveTab = useMemo(() => {
+    if (!visibleTabs.length) return 'checkin'
+    return visibleTabs.some((t) => t.id === activeTab) ? activeTab : visibleTabs[0].id
+  }, [visibleTabs, activeTab])
+
   const fetchAll = useCallback(
     async ({ silent = false } = {}) => {
-      if (!user || !isAdmin) return
+      if (!user || !role) return
       if (!silent) setLoading(true)
       else setRefreshing(true)
 
       try {
+        const isGate = role === 'gate'
+        const isOwner = role === 'owner'
+
+        const bookingsSelect = isGate
+          ? 'id, bus_id, name, bits_id, phone, drop_stop, luggage, flight_or_train, seat_number, pass_code, status, boarded, created_at'
+          : '*'
+
         const [
           routesRes,
           busesRes,
@@ -77,15 +182,21 @@ export default function AdminPage() {
             .order('bus_number', { ascending: true }),
           supabase
             .from('shuttle_bookings')
-            .select('*')
+            .select(bookingsSelect)
             .order('created_at', { ascending: false }),
-          supabase
-            .from('shuttle_waitlist')
-            .select('*')
-            .order('created_at', { ascending: true }),
-          supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
-          supabase.from('admin_users').select('*').order('created_at', { ascending: true }),
-          supabase.rpc('get_live_bus_stats'),
+          isGate
+            ? Promise.resolve({ data: [] })
+            : supabase
+                .from('shuttle_waitlist')
+                .select('*')
+                .order('created_at', { ascending: true }),
+          isOwner
+            ? supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle()
+            : Promise.resolve({ data: null }),
+          isOwner
+            ? supabase.from('admin_users').select('*').order('created_at', { ascending: true })
+            : Promise.resolve({ data: [] }),
+          isGate ? Promise.resolve({ data: [] }) : supabase.rpc('get_live_bus_stats'),
         ])
 
         setRoutes(routesRes.data || [])
@@ -107,18 +218,18 @@ export default function AdminPage() {
         setRefreshing(false)
       }
     },
-    [user, isAdmin, showToast]
+    [user, role, showToast]
   )
 
   useEffect(() => {
-    if (user && isAdmin) {
+    if (user && role) {
       fetchAll()
     }
-  }, [user, isAdmin, fetchAll])
+  }, [user, role, fetchAll])
 
   // Live Realtime updates for Admin Portal
   useEffect(() => {
-    if (!user || !isAdmin) return
+    if (!user || !role) return
     const channel = supabase
       .channel('bphc-admin-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_bookings' }, () => {
@@ -128,16 +239,17 @@ export default function AdminPage() {
         fetchAll({ silent: true })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_waitlist' }, () => {
-        fetchAll({ silent: true })
+        if (role !== 'gate') fetchAll({ silent: true })
       })
       .subscribe()
 
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [user, isAdmin, fetchAll])
+  }, [user, role, fetchAll])
 
   const handleDuplicateBus = async (bus) => {
+    if (role === 'gate') return
     try {
       const sameSlot = buses.filter(
         (b) =>
@@ -185,8 +297,8 @@ export default function AdminPage() {
     [bookings]
   )
 
-  // Auth Gate
-  if (authLoading || (user && adminLoading)) {
+  // Auth & Role Gate
+  if (authLoading || (user && (adminLoading || roleLoading))) {
     return (
       <div className="min-h-dvh bg-[#F6F5F0] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-[#E4E2DA] px-6 py-5 text-[14px] text-[#6B6860] font-medium">
@@ -213,7 +325,9 @@ export default function AdminPage() {
             <div>
               <h1 className="text-[18px] font-bold text-[#141413]">Organizer Admin Portal</h1>
               <p className="text-[13.5px] text-[#6B6860] mt-1">
-                Sign in with an authorized <span className="font-mono-tabular">@hyderabad.bits-pilani.ac.in</span> organizer account.
+                Sign in with an authorized{' '}
+                <span className="font-mono-tabular">@hyderabad.bits-pilani.ac.in</span> organizer
+                account.
               </p>
             </div>
             <button
@@ -229,7 +343,7 @@ export default function AdminPage() {
     )
   }
 
-  if (!isAdmin) {
+  if (!role) {
     return (
       <div className="min-h-dvh bg-[#F6F5F0] flex flex-col">
         <header className="bg-[#141413] text-white px-4 h-14 flex items-center justify-between">
@@ -247,7 +361,8 @@ export default function AdminPage() {
               <h1 className="text-[18px] font-bold text-[#141413]">Access Restricted</h1>
               <p className="text-[13.5px] text-[#6B6860] mt-1.5 leading-relaxed">
                 <span className="font-mono-tabular font-semibold text-[#141413]">{user.email}</span>{' '}
-                is not in <code className="font-mono-tabular">admin_users</code>. Ask an organizer to add your BITS email in Settings &amp; Team.
+                is not in <code className="font-mono-tabular">admin_users</code>. Ask an Owner to
+                add your BITS email in Settings &amp; Team.
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -271,12 +386,14 @@ export default function AdminPage() {
     )
   }
 
+  const roleBadge = ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.gate
+
   return (
     <div className="min-h-dvh bg-[#F6F5F0] text-[#141413] flex flex-col">
-      {/* Dark Charcoal Header matching Mockup #2 right */}
+      {/* Dark Charcoal Header matching Mockup #2 right + Role Badge */}
       <header className="sticky top-0 z-30 bg-[#141413] text-white border-b border-white/10">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Link
               to="/"
               className="p-1.5 -ml-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition"
@@ -287,6 +404,12 @@ export default function AdminPage() {
             <h1 className="text-[16px] sm:text-[17px] font-extrabold tracking-wide uppercase truncate">
               BPHC ADMIN
             </h1>
+            <span
+              id="admin-role-badge"
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono-tabular text-[10.5px] font-bold tracking-[0.06em] ${roleBadge.className}`}
+            >
+              {roleBadge.label}
+            </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -298,59 +421,75 @@ export default function AdminPage() {
             >
               <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
               <span>Live</span>
-              <RefreshCw className={`w-3 h-3 text-white/70 ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3 h-3 text-white/70 ${refreshing ? 'animate-spin' : ''}`}
+              />
             </button>
           </div>
         </div>
 
-        {/* 5-Tab Bar */}
-        <div className="bg-[#FAF9F5] border-t border-[#E4E2DA] border-b border-[#E4E2DA] text-[#141413]">
-          <nav
-            aria-label="Admin sections"
-            className="max-w-3xl mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-          >
-            {TABS.map((tab) => {
-              const Icon = tab.icon
-              const active = activeTab === tab.id
-              const badge =
-                tab.id === 'utr' && pendingCount > 0
-                  ? pendingCount
-                  : tab.id === 'waitlist' && waitlist.length > 0
-                    ? waitlist.length
-                    : null
+        {/* Role-Filtered Tab Bar (Hidden for Gate Volunteers who only use Gate Check-In) */}
+        {visibleTabs.length > 1 ? (
+          <div className="bg-[#FAF9F5] border-t border-[#E4E2DA] border-b border-[#E4E2DA] text-[#141413]">
+            <nav
+              aria-label="Admin sections"
+              className="max-w-3xl mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            >
+              {visibleTabs.map((tab) => {
+                const Icon = tab.icon
+                const active = effectiveTab === tab.id
+                const badge =
+                  tab.id === 'utr' && pendingCount > 0
+                    ? pendingCount
+                    : tab.id === 'waitlist' && waitlist.length > 0
+                      ? waitlist.length
+                      : null
 
-              return (
-                <button
-                  key={tab.id}
-                  id={`admin-tab-${tab.id}`}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-[#141413] text-white shadow-xs'
-                      : 'bg-white border border-[#E4E2DA] text-[#5C5A52] hover:text-[#141413]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  {badge !== null && (
-                    <span
-                      className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
-                        active
-                          ? 'bg-white/20 text-white'
-                          : tab.id === 'utr'
-                            ? 'bg-[#FEF3E2] text-[#B45309]'
-                            : 'bg-[#ECEAE3] text-[#141413]'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
-        </div>
+                return (
+                  <button
+                    key={tab.id}
+                    id={`admin-tab-${tab.id}`}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-[#141413] text-white shadow-xs'
+                        : 'bg-white border border-[#E4E2DA] text-[#5C5A52] hover:text-[#141413]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                    {badge !== null && (
+                      <span
+                        className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : tab.id === 'utr'
+                              ? 'bg-[#FEF3E2] text-[#B45309]'
+                              : 'bg-[#ECEAE3] text-[#141413]'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+        ) : (
+          <div className="bg-[#FAF9F5] border-t border-[#E4E2DA] border-b border-[#E4E2DA] text-[#141413]">
+            <div className="max-w-3xl mx-auto px-4 py-2 flex items-center justify-between text-[12.5px]">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#141413]">
+                <ClipboardCheck className="w-4 h-4 text-[#0F6E4A]" />
+                <span>Main Gate Check-In</span>
+              </span>
+              <span className="font-mono-tabular text-[11.5px] text-[#6B6860] truncate max-w-[55%]">
+                {user.email}
+              </span>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Toast Notification */}
@@ -376,14 +515,16 @@ export default function AdminPage() {
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-14">
         {loading ? (
           <div className="space-y-3 animate-pulse">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
-              <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
-              <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
-            </div>
+            {role !== 'gate' && (
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
+                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
+                <div className="h-20 rounded-2xl bg-white border border-[#E4E2DA]" />
+              </div>
+            )}
             <div className="h-44 rounded-2xl bg-white border border-[#E4E2DA]" />
           </div>
-        ) : activeTab === 'utr' ? (
+        ) : effectiveTab === 'utr' && (role === 'owner' || role === 'ops') ? (
           <UtrQueueTab
             bookings={bookings}
             buses={buses}
@@ -392,7 +533,7 @@ export default function AdminPage() {
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
-        ) : activeTab === 'buses' ? (
+        ) : effectiveTab === 'buses' && (role === 'owner' || role === 'ops') ? (
           <BusesTab
             buses={buses}
             routes={routes}
@@ -401,7 +542,7 @@ export default function AdminPage() {
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
-        ) : activeTab === 'waitlist' ? (
+        ) : effectiveTab === 'waitlist' && (role === 'owner' || role === 'ops') ? (
           <WaitlistTab
             waitlist={waitlist}
             buses={buses}
@@ -410,19 +551,20 @@ export default function AdminPage() {
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
-        ) : activeTab === 'checkin' ? (
-          <GateCheckInTab
-            buses={buses}
-            routes={routes}
-            bookings={bookings}
-            onReload={() => fetchAll({ silent: true })}
-            onToast={showToast}
-          />
-        ) : (
+        ) : effectiveTab === 'settings' && role === 'owner' ? (
           <SettingsTeamTab
             config={config}
             routes={routes}
             admins={admins}
+            onReload={() => fetchAll({ silent: true })}
+            onToast={showToast}
+          />
+        ) : (
+          <GateCheckInTab
+            adminRole={role}
+            buses={buses}
+            routes={routes}
+            bookings={bookings}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

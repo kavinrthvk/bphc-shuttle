@@ -4,6 +4,13 @@ import { BITS_DOMAIN, isBitsEmail } from '../lib/format'
 
 const PENDING_ACTION_KEY = 'bphc_shuttle_pending_action'
 const DOMAIN_ERROR_KEY = 'bphc_shuttle_domain_error'
+const VALID_ROLES = new Set(['owner', 'ops', 'gate'])
+
+function normalizeRole(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  const clean = raw.trim().toLowerCase()
+  return VALID_ROLES.has(clean) ? clean : null
+}
 
 const AuthContext = createContext(null)
 
@@ -11,7 +18,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [adminRole, setAdminRole] = useState(null)
   const [adminLoading, setAdminLoading] = useState(false)
   const [domainError, setDomainError] = useState(() => {
     try {
@@ -37,29 +44,38 @@ export function AuthProvider({ children }) {
 
   const checkAdminStatus = useCallback(async (email) => {
     if (!email) {
-      setIsAdmin(false)
+      setAdminRole(null)
       setAdminLoading(false)
-      return false
+      return null
     }
     setAdminLoading(true)
     try {
+      // Primary: use get_admin_role() RPC (works across all RLS policies)
+      const { data: rpcRole, error: rpcErr } = await supabase.rpc('get_admin_role')
+      const parsedRpc = normalizeRole(rpcRole)
+      if (!rpcErr && parsedRpc) {
+        setAdminRole(parsedRpc)
+        return parsedRpc
+      }
+
+      // Fallback: read own row from admin_users
       const normalized = email.trim().toLowerCase()
       const { data, error } = await supabase
         .from('admin_users')
-        .select('email')
+        .select('email, role')
         .ilike('email', normalized)
         .maybeSingle()
 
-      if (error) {
-        setIsAdmin(false)
-        return false
+      if (error || !data?.email) {
+        setAdminRole(null)
+        return null
       }
-      const allowed = Boolean(data?.email)
-      setIsAdmin(allowed)
-      return allowed
+      const fallbackRole = normalizeRole(data.role) || 'gate'
+      setAdminRole(fallbackRole)
+      return fallbackRole
     } catch {
-      setIsAdmin(false)
-      return false
+      setAdminRole(null)
+      return null
     } finally {
       setAdminLoading(false)
     }
@@ -70,7 +86,7 @@ export function AuthProvider({ children }) {
       if (!nextSession?.user) {
         setSession(null)
         setUser(null)
-        setIsAdmin(false)
+        setAdminRole(null)
         setLoading(false)
         return
       }
@@ -87,7 +103,7 @@ export function AuthProvider({ children }) {
         }
         setSession(null)
         setUser(null)
-        setIsAdmin(false)
+        setAdminRole(null)
         setLoading(false)
         await supabase.auth.signOut()
         return
@@ -187,21 +203,22 @@ export function AuthProvider({ children }) {
     await supabase.auth.signOut()
     setSession(null)
     setUser(null)
-    setIsAdmin(false)
+    setAdminRole(null)
   }, [])
 
   const recheckAdmin = useCallback(() => {
     if (user?.email) {
       return checkAdminStatus(user.email)
     }
-    return Promise.resolve(false)
-  }, [checkAdminStatus, user?.email])
+    return Promise.resolve(null)
+  }, [checkAdminStatus, user])
 
   const value = {
     session,
     user,
     loading,
-    isAdmin,
+    adminRole,
+    isAdmin: Boolean(adminRole),
     adminLoading,
     domainError,
     clearDomainError,

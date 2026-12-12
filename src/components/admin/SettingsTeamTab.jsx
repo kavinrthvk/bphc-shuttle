@@ -13,6 +13,30 @@ import { supabase, uploadToBusMedia } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { BITS_DOMAIN, isBitsEmail } from '../../lib/format'
 
+const ROLE_OPTIONS = [
+  {
+    value: 'owner',
+    short: 'OWNER',
+    label: 'Owner — Full access (UPI, Routes, Team)',
+  },
+  {
+    value: 'ops',
+    short: 'OPS',
+    label: 'Ops — Buses, Waitlist & Payment Verification',
+  },
+  {
+    value: 'gate',
+    short: 'GATE',
+    label: 'Gate — Main Gate QR Check-In only',
+  },
+]
+
+const ROLE_PILL_STYLE = {
+  owner: 'bg-[#E8F5EE] text-[#0F6E4A] border-[#B8DFCD]',
+  ops: 'bg-[#FEF3E2] text-[#B45309] border-[#F5C26B]',
+  gate: 'bg-[#F6F5F0] text-[#4A4842] border-[#DFDDD4]',
+}
+
 export default function SettingsTeamTab({
   config,
   routes,
@@ -38,7 +62,9 @@ export default function SettingsTeamTab({
 
   // Admin team state
   const [newAdminEmail, setNewAdminEmail] = useState('')
+  const [newAdminRole, setNewAdminRole] = useState('ops')
   const [addingAdmin, setAddingAdmin] = useState(false)
+  const [updatingRoleEmail, setUpdatingRoleEmail] = useState('')
   const [removingAdmin, setRemovingAdmin] = useState('')
 
   useEffect(() => {
@@ -100,16 +126,38 @@ export default function SettingsTeamTab({
     try {
       const { error } = await supabase.from('admin_users').insert({
         email: clean,
+        role: newAdminRole,
         added_by: user?.email || null,
       })
       if (error) throw error
       setNewAdminEmail('')
-      onToast(`Added ${clean} as admin`)
+      onToast(`Added ${clean} as ${newAdminRole.toUpperCase()}`)
       await onReload()
     } catch (err) {
       onToast(err?.message || 'Could not add admin', 'error')
     } finally {
       setAddingAdmin(false)
+    }
+  }
+
+  const handleChangeRole = async (email, nextRole) => {
+    if (email.toLowerCase() === user?.email?.toLowerCase()) {
+      onToast('You cannot change your own role here', 'error')
+      return
+    }
+    setUpdatingRoleEmail(email)
+    try {
+      const { error } = await supabase
+        .from('admin_users')
+        .update({ role: nextRole })
+        .eq('email', email)
+      if (error) throw error
+      onToast(`Updated ${email} to ${nextRole.toUpperCase()}`)
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not update role', 'error')
+    } finally {
+      setUpdatingRoleEmail('')
     }
   }
 
@@ -126,7 +174,7 @@ export default function SettingsTeamTab({
     try {
       const { error } = await supabase.from('admin_users').delete().eq('email', email)
       if (error) throw error
-      onToast(`Removed ${email} from admins`)
+      onToast(`Removed ${email} from team`)
       await onReload()
     } catch (err) {
       onToast(err?.message || 'Could not remove admin', 'error')
@@ -326,49 +374,84 @@ export default function SettingsTeamTab({
         </div>
       </section>
 
-      {/* 3. Manage Admins */}
+      {/* 3. Manage Admins & Roles (Owner Only) */}
       <section className="bg-white rounded-2xl border border-[#E4E2DA] overflow-hidden">
         <div className="px-4 py-3.5 bg-[#FAF9F5] border-b border-[#ECEAE3]">
           <h3 className="font-bold text-[15px] text-[#141413] flex items-center gap-1.5">
             <Shield className="w-4 h-4 text-[#0F6E4A]" />
-            <span>Organizer Team (admin_users)</span>
+            <span>Organizer Team &amp; Roles (admin_users)</span>
           </h3>
-          <p className="text-[12px] text-[#6B6860]">
-            Only <span className="font-mono-tabular">@{BITS_DOMAIN}</span> accounts listed here can access `/admin`.
+          <p className="text-[12px] text-[#6B6860] mt-0.5">
+            Assign <span className="font-mono-tabular">@{BITS_DOMAIN}</span> accounts to{' '}
+            <strong className="text-[#141413]">Owner</strong>,{' '}
+            <strong className="text-[#141413]">Ops</strong>, or{' '}
+            <strong className="text-[#141413]">Gate</strong> tiers.
           </p>
         </div>
 
-        <div className="p-4 space-y-3">
-          <form onSubmit={handleAddAdmin} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="email"
-              required
-              value={newAdminEmail}
-              onChange={(e) => setNewAdminEmail(e.target.value)}
-              placeholder={`organizer@${BITS_DOMAIN}`}
-              className="flex-1 rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
-            />
-            <button
-              type="submit"
-              disabled={addingAdmin}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
-            >
-              {addingAdmin ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <UserPlus className="w-4 h-4" />
-              )}
-              <span>Add Admin</span>
-            </button>
+        <div className="p-4 space-y-4">
+          <form onSubmit={handleAddAdmin} className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] mb-1">
+                  BITS Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder={`volunteer@${BITS_DOMAIN}`}
+                  className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2 font-mono-tabular text-[13px]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] mb-1">
+                  Access Tier
+                </label>
+                <select
+                  id="select-new-admin-role"
+                  value={newAdminRole}
+                  onChange={(e) => setNewAdminRole(e.target.value)}
+                  className="w-full rounded-xl border border-[#DFDDD4] bg-white px-3 py-2 text-[13px] font-medium text-[#141413]"
+                >
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={addingAdmin}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] hover:bg-[#262624] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+              >
+                {addingAdmin ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserPlus className="w-4 h-4" />
+                )}
+                <span>Add Team Member</span>
+              </button>
+            </div>
           </form>
 
           <div className="divide-y divide-[#F1EFE8] border border-[#ECEAE3] rounded-xl overflow-hidden">
             {admins.map((adm) => {
               const isSelf = adm.email?.toLowerCase() === user?.email?.toLowerCase()
+              const currentRole = String(adm.role || 'gate').toLowerCase()
+              const pillStyle = ROLE_PILL_STYLE[currentRole] || ROLE_PILL_STYLE.gate
+              const isUpdating = updatingRoleEmail === adm.email
+
               return (
                 <div
                   key={adm.email}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white text-[13px]"
+                  className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white text-[13px]"
                 >
                   <div className="min-w-0">
                     <p className="font-mono-tabular font-semibold text-[#141413] truncate">
@@ -380,21 +463,53 @@ export default function SettingsTeamTab({
                       )}
                     </p>
                     {adm.added_by && (
-                      <p className="text-[11px] text-[#8A877E]">Added by {adm.added_by}</p>
+                      <p className="text-[11px] text-[#8A877E] mt-0.5">
+                        Added by {adm.added_by}
+                      </p>
                     )}
                   </div>
 
-                  {!isSelf && (
-                    <button
-                      type="button"
-                      disabled={removingAdmin === adm.email}
-                      onClick={() => handleRemoveAdmin(adm.email)}
-                      className="p-1.5 rounded-lg text-[#8A877E] hover:text-[#C93B3B] hover:bg-[#FDECEC] transition cursor-pointer"
-                      aria-label={`Remove ${adm.email}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isSelf ? (
+                      <span
+                        className={`inline-flex items-center rounded-full border px-3 py-1 font-mono-tabular text-[11px] font-bold uppercase ${pillStyle}`}
+                        title="You cannot demote or remove your own Owner account"
+                      >
+                        {currentRole} · Locked
+                      </span>
+                    ) : (
+                      <>
+                        <div className="relative flex items-center">
+                          <select
+                            aria-label={`Role for ${adm.email}`}
+                            disabled={isUpdating || removingAdmin === adm.email}
+                            value={currentRole}
+                            onChange={(e) => handleChangeRole(adm.email, e.target.value)}
+                            className="rounded-xl border border-[#DFDDD4] bg-[#FAF9F5] hover:border-[#141413] focus:bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] cursor-pointer disabled:opacity-50 max-w-[230px]"
+                          >
+                            {ROLE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          {isUpdating && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F6E4A] ml-1.5" />
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={removingAdmin === adm.email || isUpdating}
+                          onClick={() => handleRemoveAdmin(adm.email)}
+                          className="p-1.5 rounded-lg text-[#8A877E] hover:text-[#C93B3B] hover:bg-[#FDECEC] transition cursor-pointer disabled:opacity-50"
+                          aria-label={`Remove ${adm.email}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               )
             })}
