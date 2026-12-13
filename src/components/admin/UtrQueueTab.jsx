@@ -214,7 +214,7 @@ export default function UtrQueueTab({
         data: { session },
       } = await supabase.auth.getSession()
       if (!session?.access_token) {
-        onToast(`${labelPrefix} (email skipped)`)
+        onToast(`${labelPrefix} (email failed: missing auth session)`, 'error')
         return
       }
       const res = await fetch('/api/send-status-email', {
@@ -229,14 +229,30 @@ export default function UtrQueueTab({
           siteOrigin: window.location.origin,
         }),
       })
-      const json = await res.json().catch(() => ({}))
-      if (res.ok && json?.sent) {
+      const rawText = await res.text()
+      let json = null
+      try {
+        json = rawText ? JSON.parse(rawText) : null
+      } catch {
+        json = null
+      }
+
+      if (res.ok && (json?.ok || json?.sent)) {
         onToast(`${labelPrefix} & email sent`)
       } else {
-        onToast(`${labelPrefix} (email skipped)`)
+        const reason =
+          json?.error ||
+          json?.reason ||
+          (rawText.trim().startsWith('<')
+            ? `HTTP ${res.status} (API route returned HTML instead of JSON)`
+            : `HTTP ${res.status}`)
+        onToast(`${labelPrefix} (email failed: ${reason})`, 'error')
       }
-    } catch {
-      onToast(`${labelPrefix} (email skipped)`)
+    } catch (err) {
+      onToast(
+        `${labelPrefix} (email failed: ${err?.message || 'network error'})`,
+        'error'
+      )
     }
   }
 

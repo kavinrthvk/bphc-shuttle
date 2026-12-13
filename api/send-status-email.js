@@ -235,25 +235,28 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
-    return res.status(405).json({ error: 'Method not allowed' })
+    return res.status(405).json({ ok: false, error: 'Method not allowed' })
   }
 
   try {
     const authHeader = req.headers.authorization || req.headers.Authorization || ''
     const match = String(authHeader).match(/^Bearer\s+(.+)$/i)
     if (!match) {
-      return res.status(401).json({ error: 'Missing Authorization Bearer token' })
+      console.error('send-status-email: missing Authorization Bearer token')
+      return res.status(401).json({ ok: false, error: 'Missing Authorization Bearer token' })
     }
     const token = match[1].trim()
 
     const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
     const supabaseKey =
       process.env.SUPABASE_ANON_KEY ||
-      process.env.VITE_SUPABASE_ANON_KEY ||
-      process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY
 
     if (!supabaseUrl || !supabaseKey) {
-      return res.status(500).json({ error: 'Supabase environment variables are not configured' })
+      const msg = 'Missing SUPABASE_URL or SUPABASE_ANON_KEY / VITE_SUPABASE_PUBLISHABLE_KEY'
+      console.error('send-status-email config error:', msg)
+      return res.status(500).json({ ok: false, error: msg })
     }
 
     const supabase = createClient(supabaseUrl, supabaseKey, {
@@ -275,7 +278,9 @@ export default async function handler(req, res) {
     } = await supabase.auth.getUser(token)
 
     if (userErr || !user?.email) {
-      return res.status(401).json({ error: 'Invalid or expired Supabase session token' })
+      const msg = userErr?.message || 'Invalid or expired Supabase session token'
+      console.error('send-status-email auth error:', msg)
+      return res.status(401).json({ ok: false, error: msg })
     }
 
     // 2. Verify caller is owner or ops admin
@@ -284,16 +289,21 @@ export default async function handler(req, res) {
     if (!rpcErr && typeof rpcRole === 'string') {
       role = rpcRole.trim().toLowerCase()
     } else {
-      const { data: adminRow } = await supabase
+      const { data: adminRow, error: adminErr } = await supabase
         .from('admin_users')
         .select('role')
         .ilike('email', user.email.trim().toLowerCase())
         .maybeSingle()
+      if (adminErr) {
+        console.error('send-status-email admin_users lookup error:', adminErr)
+      }
       role = typeof adminRow?.role === 'string' ? adminRow.role.trim().toLowerCase() : null
     }
 
     if (role !== 'owner' && role !== 'ops') {
-      return res.status(403).json({ error: 'Owner or Ops admin role required' })
+      const msg = `Owner or Ops admin role required (got: ${role || 'none'})`
+      console.error('send-status-email forbidden:', { email: user.email, role, rpcErr })
+      return res.status(403).json({ ok: false, error: msg })
     }
 
     // 3. Parse payload
@@ -302,18 +312,21 @@ export default async function handler(req, res) {
     const cleanStatus = String(status || '').toLowerCase()
 
     if (!bookingId || (cleanStatus !== 'verified' && cleanStatus !== 'rejected')) {
-      return res.status(400).json({ error: 'bookingId and status (verified|rejected) are required' })
+      return res
+        .status(400)
+        .json({ ok: false, error: 'bookingId and status (verified|rejected) are required' })
     }
 
-    // 4. Gracefully skip if Gmail SMTP credentials are not configured yet
-    const smtpEmail = process.env.SMTP_EMAIL
-    const smtpPass = process.env.SMTP_APP_PASSWORD
+    // 4. Validate Gmail SMTP credentials (stripping accidental spaces in Gmail App Password)
+    const smtpEmail = String(process.env.SMTP_EMAIL || '').trim()
+    const smtpPass = String(process.env.SMTP_APP_PASSWORD || '').replace(/\s+/g, '')
     if (!smtpEmail || !smtpPass) {
-      return res.status(200).json({
-        sent: false,
-        skipped: true,
-        reason: 'SMTP_EMAIL or SMTP_APP_PASSWORD not configured',
+      const msg = 'SMTP_EMAIL or SMTP_APP_PASSWORD is not configured in Vercel'
+      console.error('send-status-email SMTP config missing:', {
+        hasEmail: Boolean(smtpEmail),
+        hasPass: Boolean(smtpPass),
       })
+      return res.status(500).json({ ok: false, error: msg })
     }
 
     // 5. Load authoritative booking, bus, route, and config rows from Supabase
@@ -324,11 +337,13 @@ export default async function handler(req, res) {
       .maybeSingle()
 
     if (bkErr || !booking) {
-      return res.status(404).json({ error: 'Booking not found' })
+      const msg = bkErr?.message || 'Booking not found'
+      console.error('send-status-email booking lookup failed:', msg)
+      return res.status(404).json({ ok: false, error: msg })
     }
 
     if (!booking.student_email) {
-      return res.status(200).json({ sent: false, skipped: true, reason: 'No student email on booking' })
+      return res.status(400).json({ ok: false, error: 'No student email on booking' })
     }
 
     const [{ data: bus }, { data: config }] = await Promise.all([
@@ -384,11 +399,11 @@ export default async function handler(req, res) {
       html,
     })
 
-    return res.status(200).json({ sent: true, to: booking.student_email })
+    return res.status(200).json({ ok: true, sent: true, to: booking.student_email })
   } catch (err) {
     console.error('send-status-email error:', err)
     return res.status(500).json({
-      sent: false,
+      ok: false,
       error: err?.message || 'Failed to send status email',
     })
   }

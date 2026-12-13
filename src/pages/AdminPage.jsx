@@ -74,9 +74,12 @@ export default function AdminPage() {
 
   const showToast = useCallback((msg, kind = 'ok') => {
     setToast({ msg, kind })
-    setTimeout(() => {
-      setToast((prev) => (prev?.msg === msg ? null : prev))
-    }, 3000)
+    setTimeout(
+      () => {
+        setToast((prev) => (prev?.msg === msg ? null : prev))
+      },
+      kind === 'error' ? 6000 : 3000
+    )
   }, [])
 
   // Fetch authoritative role on /admin mount via get_admin_role() RPC (with admin_users fallback)
