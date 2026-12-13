@@ -46,6 +46,16 @@ export default function BusesTab({
     return m
   }, [routes])
 
+  const slotMaxBusMap = useMemo(() => {
+    const m = {}
+    for (const b of buses) {
+      const key = `${b.route_id}|${b.travel_date}|${b.departure_time}`
+      const num = Number(b.bus_number) || 1
+      m[key] = Math.max(m[key] || 0, num)
+    }
+    return m
+  }, [buses])
+
   const visibleBuses = useMemo(() => {
     return buses.filter((b) => routeFilter === 'all' || b.route_id === routeFilter)
   }, [buses, routeFilter])
@@ -269,7 +279,12 @@ export default function BusesTab({
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
-                    <span>+ Add Bus #{(Number(bus.bus_number) || 1) + 1}</span>
+                    <span>
+                      + Add Bus #
+                      {(slotMaxBusMap[`${bus.route_id}|${bus.travel_date}|${bus.departure_time}`] ||
+                        Number(bus.bus_number) ||
+                        1) + 1}
+                    </span>
                   </button>
 
                   <button

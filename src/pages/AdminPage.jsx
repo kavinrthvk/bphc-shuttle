@@ -7,11 +7,14 @@ import {
   Check,
   ClipboardCheck,
   Clock,
+  Loader2,
+  Mail,
   RefreshCw,
   Settings,
   Shield,
   ShieldAlert,
   Users,
+  X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -71,6 +74,8 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [toast, setToast] = useState(null) // { msg, kind }
+  const [emailingBusId, setEmailingBusId] = useState('')
+  const [waitlistNotifyPrompt, setWaitlistNotifyPrompt] = useState(null) // { bus, newBusNumber, unnotifiedCount }
 
   const showToast = useCallback((msg, kind = 'ok') => {
     setToast({ msg, kind })
@@ -252,6 +257,100 @@ export default function AdminPage() {
     }
   }, [user, role, fetchAll])
 
+  const handleEmailWaitlist = async (bus, overrides = {}) => {
+    if (role === 'gate' || !bus?.id) return
+    setEmailingBusId(bus.id)
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        showToast('Email waitlist failed: missing auth session', 'error')
+        return
+      }
+
+      const route = routes.find((r) => r.id === bus.route_id)
+      const sameSlot = buses.filter(
+        (b) =>
+          b.route_id === bus.route_id &&
+          b.travel_date === bus.travel_date &&
+          b.departure_time === bus.departure_time
+      )
+      const currentNum = Number(bus.bus_number) || 1
+      const maxNum = sameSlot.reduce(
+        (max, b) => Math.max(max, Number(b.bus_number) || 1),
+        currentNum
+      )
+      const resolvedNewBusNumber =
+        Number(overrides.newBusNumber) || (maxNum > currentNum ? maxNum : currentNum + 1)
+
+      const origin = window.location.origin || ''
+      const bookingUrl =
+        origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+          ? origin
+          : 'https://bphc-shuttle.vercel.app'
+
+      const res = await fetch('/api/notify-waitlist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          busId: bus.id,
+          newBusNumber: resolvedNewBusNumber,
+          routeName: route?.name || bus.route_id || 'Shuttle',
+          travelDate: bus.travel_date,
+          departureTime: bus.departure_time,
+          fare: bus.fare,
+          bookingUrl,
+        }),
+      })
+
+      const rawText = await res.text()
+      let json = null
+      try {
+        json = rawText ? JSON.parse(rawText) : null
+      } catch {
+        json = null
+      }
+
+      if (res.ok && json?.ok) {
+        setWaitlistNotifyPrompt((prev) => (prev?.bus?.id === bus.id ? null : prev))
+        await fetchAll({ silent: true })
+        const sentCount = Number(json.sentCount || 0)
+        const failedCount = Number(json.failedCount || 0)
+        if (sentCount === 0) {
+          showToast('All waitlisted students were already notified')
+        } else if (failedCount > 0) {
+          showToast(
+            `Emailed ${sentCount} waitlisted student${sentCount > 1 ? 's' : ''} (${failedCount} failed)`,
+            'error'
+          )
+        } else {
+          showToast(
+            `Emailed ${sentCount} waitlisted student${sentCount > 1 ? 's' : ''} for Bus #${resolvedNewBusNumber}`
+          )
+        }
+      } else {
+        const reason =
+          json?.error ||
+          json?.reason ||
+          (rawText.trim().startsWith('<')
+            ? `HTTP ${res.status} (API route returned HTML instead of JSON)`
+            : `HTTP ${res.status}`)
+        showToast(`Email waitlist failed: ${reason}`, 'error')
+      }
+    } catch (err) {
+      showToast(
+        `Email waitlist failed: ${err?.message || 'network error'}`,
+        'error'
+      )
+    } finally {
+      setEmailingBusId('')
+    }
+  }
+
   const handleDuplicateBus = async (bus) => {
     if (role === 'gate') return
     try {
@@ -293,8 +392,23 @@ export default function AdminPage() {
       })
 
       if (error) throw error
-      showToast(`Created Bus #${nextNum} for ${bus.travel_date} (${bus.departure_time})`)
+
+      const unnotifiedCount = waitlist.filter(
+        (entry) => entry.bus_id === bus.id && !entry.notified
+      ).length
+
       await fetchAll({ silent: true })
+
+      if (unnotifiedCount > 0) {
+        setToast(null)
+        setWaitlistNotifyPrompt({
+          bus,
+          newBusNumber: nextNum,
+          unnotifiedCount,
+        })
+      } else {
+        showToast(`Created Bus #${nextNum} for ${bus.travel_date} (${bus.departure_time})`)
+      }
     } catch (err) {
       showToast(err?.message || 'Failed to duplicate bus slot', 'error')
     }
@@ -515,23 +629,69 @@ export default function AdminPage() {
         )}
       </header>
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-sm pointer-events-none">
-          <div
-            className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xl flex items-center gap-2 ${
-              toast.kind === 'error'
-                ? 'bg-[#C93B3B] text-white'
-                : 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
-            }`}
-          >
-            {toast.kind === 'error' ? (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            ) : (
-              <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0" />
-            )}
-            <span>{toast.msg}</span>
-          </div>
+      {/* Bottom Notification Stack (Toast + Post-Duplicate Email Prompt) */}
+      {(toast || waitlistNotifyPrompt) && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md flex flex-col gap-2 pointer-events-none">
+          {waitlistNotifyPrompt && (
+            <div className="pointer-events-auto rounded-2xl bg-[#141413] dark:bg-[#171716] text-white dark:text-[#F4F2EC] border border-white/15 dark:border-[#2A2926] px-4 py-3.5 shadow-2xl flex items-start sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#0F6E4A]/30 dark:bg-[#10B981]/20 border border-[#10B981]/40 text-[#34D399] dark:text-[#10B981] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <p className="text-[13px] font-semibold leading-snug">
+                  Bus #{waitlistNotifyPrompt.newBusNumber} added! Notify{' '}
+                  {waitlistNotifyPrompt.unnotifiedCount} waitlisted student
+                  {waitlistNotifyPrompt.unnotifiedCount === 1 ? '' : 's'} by email?
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={emailingBusId === waitlistNotifyPrompt.bus.id}
+                  onClick={() =>
+                    handleEmailWaitlist(waitlistNotifyPrompt.bus, {
+                      newBusNumber: waitlistNotifyPrompt.newBusNumber,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-bold text-[12px] px-3 py-2 transition cursor-pointer disabled:opacity-65"
+                >
+                  {emailingBusId === waitlistNotifyPrompt.bus.id ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Sending...</span>
+                    </>
+                  ) : (
+                    <span>Send Emails</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaitlistNotifyPrompt(null)}
+                  className="p-1.5 rounded-lg text-white/65 dark:text-[#9C9990] hover:text-white dark:hover:text-[#F4F2EC] hover:bg-white/10 transition cursor-pointer"
+                  aria-label="Dismiss prompt"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {toast && (
+            <div
+              className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xl flex items-center gap-2 ${
+                toast.kind === 'error'
+                  ? 'bg-[#C93B3B] text-white'
+                  : 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+              }`}
+            >
+              {toast.kind === 'error' ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0" />
+              )}
+              <span>{toast.msg}</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -573,6 +733,8 @@ export default function AdminPage() {
             buses={buses}
             routes={routes}
             onDuplicateBus={handleDuplicateBus}
+            onEmailWaitlist={handleEmailWaitlist}
+            emailingBusId={emailingBusId}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

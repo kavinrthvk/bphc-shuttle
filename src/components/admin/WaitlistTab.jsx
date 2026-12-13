@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Check, Copy, CopyPlus, MessageSquare, Phone, Users } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  CopyPlus,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Phone,
+  Users,
+} from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
   copyToClipboard,
@@ -13,6 +22,8 @@ export default function WaitlistTab({
   buses,
   routes,
   onDuplicateBus,
+  onEmailWaitlist,
+  emailingBusId = '',
   onReload,
   onToast,
 }) {
@@ -29,6 +40,16 @@ export default function WaitlistTab({
     for (const r of routes) m[r.id] = r
     return m
   }, [routes])
+
+  const slotMaxBusMap = useMemo(() => {
+    const m = {}
+    for (const b of buses) {
+      const key = `${b.route_id}|${b.travel_date}|${b.departure_time}`
+      const num = Number(b.bus_number) || 1
+      m[key] = Math.max(m[key] || 0, num)
+    }
+    return m
+  }, [buses])
 
   const groups = useMemo(() => {
     const map = new Map()
@@ -56,11 +77,10 @@ export default function WaitlistTab({
     onToast(`Copied ${numbers.length} WhatsApp number${numbers.length > 1 ? 's' : ''}`)
   }
 
-  const handleCopyAlertMessage = async (bus, route) => {
-    const nextBusNum = (Number(bus?.bus_number) || 1) + 1
+  const handleCopyAlertMessage = async (bus, route, openBusNum) => {
     const siteUrl = window.location.origin
     const msg = [
-      `🚌 *BPHC Shuttle — Bus #${nextBusNum} Now Open!*`,
+      `🚌 *BPHC Shuttle — Bus #${openBusNum} Now Open!*`,
       ``,
       `Route: ${route?.name || 'Shuttle'} (${bus?.boarding_point || 'BPHC Main Gate'})`,
       `Date: ${bus ? formatDateWithDay(bus.travel_date) : 'Upcoming'}`,
@@ -113,7 +133,13 @@ export default function WaitlistTab({
     <div className="space-y-4">
       {groups.map(({ busId, bus, items }) => {
         const route = bus ? routeMap[bus.route_id] : null
-        const nextBusNum = (Number(bus?.bus_number) || 1) + 1
+        const slotKey = bus ? `${bus.route_id}|${bus.travel_date}|${bus.departure_time}` : ''
+        const currentBusNum = Number(bus?.bus_number) || 1
+        const maxSlotNum = (slotKey && slotMaxBusMap[slotKey]) || currentBusNum
+        const nextAddBusNum = maxSlotNum + 1
+        const openBusNumForEmail = maxSlotNum > currentBusNum ? maxSlotNum : currentBusNum + 1
+        const unnotifiedCount = items.filter((entry) => !entry.notified).length
+        const isEmailing = emailingBusId === busId
 
         return (
           <section
@@ -125,7 +151,7 @@ export default function WaitlistTab({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
-                    {route?.name || 'Shuttle Slot'} · Bus #{bus?.bus_number || 1}
+                    {route?.name || 'Shuttle Slot'} · Bus #{currentBusNum}
                   </h3>
                   {bus && (
                     <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
@@ -142,6 +168,35 @@ export default function WaitlistTab({
 
               {/* 1-Click Actions */}
               <div className="flex flex-wrap items-center gap-2">
+                {bus && onEmailWaitlist && (
+                  <button
+                    type="button"
+                    disabled={unnotifiedCount === 0 || isEmailing}
+                    onClick={() =>
+                      onEmailWaitlist(bus, { newBusNumber: openBusNumForEmail })
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full font-semibold text-[12px] px-3.5 py-1.5 transition ${
+                      unnotifiedCount > 0
+                        ? 'bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] cursor-pointer disabled:opacity-65'
+                        : 'bg-[#E8F5EE] dark:bg-[#10B981]/10 border border-[#B8DFCD] dark:border-[#10B981]/30 text-[#0F6E4A] dark:text-[#10B981] opacity-80 cursor-not-allowed'
+                    }`}
+                  >
+                    {isEmailing ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sending emails...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>
+                          Email Waitlist ({unnotifiedCount} unnotified)
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => handleCopyNumbers(items)}
@@ -153,7 +208,7 @@ export default function WaitlistTab({
 
                 <button
                   type="button"
-                  onClick={() => handleCopyAlertMessage(bus, route)}
+                  onClick={() => handleCopyAlertMessage(bus, route, openBusNumForEmail)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
@@ -164,10 +219,10 @@ export default function WaitlistTab({
                   <button
                     type="button"
                     onClick={() => onDuplicateBus(bus)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
-                    <span>+ Add Bus #{nextBusNum}</span>
+                    <span>+ Add Bus #{nextAddBusNum}</span>
                   </button>
                 )}
               </div>
@@ -192,6 +247,12 @@ export default function WaitlistTab({
                       <span className="font-mono-tabular text-[12px] text-[#5C5A52] dark:text-[#B8B5AC]">
                         {entry.bits_id}
                       </span>
+                      {entry.notified && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] px-2 py-0.5 text-[10.5px] font-bold">
+                          <Check className="w-2.5 h-2.5" />
+                          <span>Notified</span>
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-2 flex-wrap text-[12px] text-[#6B6860] dark:text-[#9C9990]">
                       <span>Drop: {entry.drop_stop || '—'}</span>
@@ -216,14 +277,18 @@ export default function WaitlistTab({
                     type="button"
                     disabled={togglingId === entry.id}
                     onClick={() => handleToggleNotified(entry)}
+                    title={
+                      entry.notified
+                        ? 'Reset notified status so this student can be emailed again'
+                        : 'Mark student as already notified'
+                    }
                     className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold border transition cursor-pointer ${
                       entry.notified
-                        ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
+                        ? 'bg-white dark:bg-[#1C1C1A] text-[#6B6860] dark:text-[#9C9990] border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC]'
                         : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] text-[#6B6860] dark:text-[#9C9990] border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC]'
                     }`}
                   >
-                    {entry.notified && <Check className="w-3 h-3" />}
-                    <span>{entry.notified ? 'Notified' : 'Mark Notified'}</span>
+                    <span>{entry.notified ? 'Reset' : 'Mark Notified'}</span>
                   </button>
                 </div>
               ))}
