@@ -5,10 +5,12 @@ import {
   Edit3,
   ImagePlus,
   Loader2,
+  MessageCircle,
   Pause,
   Play,
   Plus,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react'
 import { supabase, uploadToBusMedia } from '../../lib/supabase'
@@ -21,12 +23,14 @@ import {
   formatTime12h,
   toTimeInputValue,
 } from '../../lib/format'
+import PersonAvatar from '../PersonAvatar'
 
 const CAPACITY_PRESETS = [13, 17, 30, 45]
 
 export default function BusesTab({
   buses,
   routes,
+  config,
   statsMap,
   onDuplicateBus,
   onReload,
@@ -225,6 +229,27 @@ export default function BusesTab({
                       </span>
                     )}
                   </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className="text-[#6B6860] dark:text-[#9C9990]">
+                      WhatsApp Group &amp; Coordinator
+                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      {bus.whatsapp_group_url?.trim() ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-[#0F6E4A] dark:text-[#10B981]">
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Linked</span>
+                        </span>
+                      ) : (
+                        <span className="text-[#8A877E] dark:text-[#7E7B73]">No group link</span>
+                      )}
+                      <span>·</span>
+                      <span className="text-[#141413] dark:text-[#F4F2EC] truncate">
+                        {bus.coordinator_name?.trim() ||
+                          config?.default_coordinator_name?.trim() ||
+                          'Default'}
+                      </span>
+                    </div>
+                  </div>
                   {(bus.driver_name || bus.bus_plate) && (
                     <div className="py-2.5 flex items-center justify-between gap-2 text-[12.5px]">
                       <span className="text-[#6B6860] dark:text-[#9C9990]">Driver / Plate</span>
@@ -282,6 +307,7 @@ export default function BusesTab({
         <BusEditorModal
           bus={editingBus === 'new' ? null : editingBus}
           routes={routes}
+          config={config}
           onClose={() => setEditingBus(null)}
           onSaved={async (msg) => {
             setEditingBus(null)
@@ -294,7 +320,7 @@ export default function BusesTab({
   )
 }
 
-function BusEditorModal({ bus, routes, onClose, onSaved }) {
+function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
   const isEdit = Boolean(bus?.id)
 
   const [routeId, setRouteId] = useState(bus?.route_id || routes[0]?.id || 'airport')
@@ -321,9 +347,14 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
   const [driverName, setDriverName] = useState(bus?.driver_name || '')
   const [driverPhone, setDriverPhone] = useState(bus?.driver_phone || '')
   const [busPlate, setBusPlate] = useState(bus?.bus_plate || '')
+  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(bus?.whatsapp_group_url || '')
+  const [coordinatorName, setCoordinatorName] = useState(bus?.coordinator_name || '')
+  const [coordinatorPhone, setCoordinatorPhone] = useState(bus?.coordinator_phone || '')
+  const [coordinatorAvatar, setCoordinatorAvatar] = useState(bus?.coordinator_avatar || '')
   const [photos, setPhotos] = useState(Array.isArray(bus?.photos) ? bus.photos : [])
 
   const [uploading, setUploading] = useState(false)
+  const [uploadingCoordPhoto, setUploadingCoordPhoto] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -362,6 +393,22 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
     }
   }
 
+  const handleCoordPhotoUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingCoordPhoto(true)
+    setError('')
+    try {
+      const publicUrl = await uploadToBusMedia(file, 'avatars')
+      setCoordinatorAvatar(publicUrl)
+    } catch (err) {
+      setError(err?.message || 'Coordinator photo upload failed.')
+    } finally {
+      setUploadingCoordPhoto(false)
+      e.target.value = ''
+    }
+  }
+
   const handleTimeChange = (which, val) => {
     const nextDep = which === 'dep' ? val : departureTime
     const nextArr = which === 'arr' ? val : arrivalTime
@@ -396,6 +443,10 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
         driver_name: driverName.trim() || null,
         driver_phone: driverPhone.trim() || null,
         bus_plate: busPlate.trim().toUpperCase() || null,
+        whatsapp_group_url: whatsappGroupUrl.trim() || '',
+        coordinator_name: coordinatorName.trim() || null,
+        coordinator_phone: coordinatorPhone.replace(/\D/g, '').slice(0, 12) || null,
+        coordinator_avatar: coordinatorAvatar.trim() || null,
       }
 
       if (isEdit) {
@@ -633,6 +684,24 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
             </div>
           </div>
 
+          {/* Bus WhatsApp Group Link (Unlocked ONLY When Verified) */}
+          <div>
+            <label className={`${labelCls} flex items-center gap-1.5`}>
+              <MessageCircle className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+              <span>Bus WhatsApp Group Link</span>
+            </label>
+            <input
+              type="url"
+              value={whatsappGroupUrl}
+              onChange={(e) => setWhatsappGroupUrl(e.target.value)}
+              placeholder="https://chat.whatsapp.com/..."
+              className={inputCls}
+            />
+            <p className="text-[11px] text-[#78756C] dark:text-[#9C9990] mt-1">
+              Unlocked on the student&apos;s Boarding Pass &amp; verified email ONLY once their payment is approved.
+            </p>
+          </div>
+
           {/* Feature Tags */}
           <div>
             <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5">
@@ -715,6 +784,89 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
             </div>
           </div>
 
+          {/* Optional Per-Bus Gate Coordinator */}
+          <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12px] font-bold text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                <span>Per-Bus Gate Coordinator (optional)</span>
+              </label>
+              <span className="text-[11px] text-[#78756C] dark:text-[#9C9990]">
+                Defaults to {config?.default_coordinator_name || 'Global Coordinator'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                  Coordinator Name
+                </label>
+                <input
+                  type="text"
+                  value={coordinatorName}
+                  onChange={(e) => setCoordinatorName(e.target.value)}
+                  placeholder={config?.default_coordinator_name || 'Leave blank for default'}
+                  className={`${inputCls} text-[13px]`}
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                  Coordinator Phone
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={coordinatorPhone}
+                  onChange={(e) =>
+                    setCoordinatorPhone(e.target.value.replace(/\D/g, '').slice(0, 12))
+                  }
+                  placeholder={config?.default_coordinator_phone || '10-digit WhatsApp'}
+                  className={`${inputCls} font-mono-tabular text-[13px]`}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <PersonAvatar
+                  src={coordinatorAvatar || config?.default_coordinator_avatar}
+                  name={coordinatorName || config?.default_coordinator_name || 'GC'}
+                  size="sm"
+                />
+                <span className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
+                  {coordinatorAvatar ? 'Custom photo set' : 'Using default / initials'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {coordinatorAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => setCoordinatorAvatar('')}
+                    className="text-[11.5px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+                <label className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] text-[11.5px] font-semibold px-2.5 py-1.5 cursor-pointer transition">
+                  {uploadingCoordPhoto ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3 h-3" />
+                  )}
+                  <span>{uploadingCoordPhoto ? 'Uploading...' : 'Upload Photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingCoordPhoto}
+                    onChange={handleCoordPhotoUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
           {/* Multi-Photo Upload to bus-media */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -782,7 +934,7 @@ function BusEditorModal({ bus, routes, onClose, onSaved }) {
             </button>
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || uploading || uploadingCoordPhoto}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2 transition cursor-pointer"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}

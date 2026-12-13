@@ -9,9 +9,11 @@ import {
   Plus,
   RotateCcw,
   Search,
+  UserCheck,
   X,
 } from 'lucide-react'
 import { createPaymentProofSignedUrl, supabase } from '../../lib/supabase'
+import { useAuth } from '../../context/AuthContext'
 import {
   LUGGAGE_OPTIONS,
   copyToClipboard,
@@ -21,15 +23,21 @@ import {
   generatePassCode,
   padTwo,
 } from '../../lib/format'
+import PersonAvatar from '../PersonAvatar'
+
+const VERIFIER_STORAGE_KEY = 'bphc_shuttle_verifier_name'
 
 export default function UtrQueueTab({
   bookings,
   buses,
   routes,
+  config,
   waitlistCount,
   onReload,
   onToast,
 }) {
+  const { user } = useAuth()
+
   const [search, setSearch] = useState('')
   const [busFilter, setBusFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -41,6 +49,77 @@ export default function UtrQueueTab({
   const [signedUrls, setSignedUrls] = useState({})
   const requestedPathsRef = useRef(new Set())
   const [proofModal, setProofModal] = useState(null) // { booking, bus, route }
+
+  // Build selectable "Verified by" organizer identity options from support_contacts + current Google profile
+  const verifierOptions = useMemo(() => {
+    const list = []
+    const contacts = Array.isArray(config?.support_contacts) ? config.support_contacts : []
+    for (const c of contacts) {
+      if (c?.name?.trim()) {
+        list.push({
+          name: c.name.trim(),
+          avatar: c.avatar_url?.trim() || '',
+          label: c.role?.trim() ? `${c.name.trim()} (${c.role.trim()})` : c.name.trim(),
+        })
+      }
+    }
+    const googleName =
+      user?.user_metadata?.full_name ||
+      user?.user_metadata?.name ||
+      (user?.email ? user.email.split('@')[0] : '')
+    const googleAvatar = user?.user_metadata?.avatar_url || user?.user_metadata?.picture || ''
+    if (
+      googleName &&
+      !list.some((o) => o.name.toLowerCase() === googleName.trim().toLowerCase())
+    ) {
+      list.push({
+        name: googleName.trim(),
+        avatar: googleAvatar,
+        label: `${googleName.trim()} (You)`,
+      })
+    }
+    if (config?.default_coordinator_name?.trim()) {
+      const defName = config.default_coordinator_name.trim()
+      if (!list.some((o) => o.name.toLowerCase() === defName.toLowerCase())) {
+        list.push({
+          name: defName,
+          avatar: config.default_coordinator_avatar?.trim() || '',
+          label: `${defName} (Coordinator)`,
+        })
+      }
+    }
+    return list
+  }, [config, user])
+
+  const [selectedVerifierName, setSelectedVerifierName] = useState(() => {
+    try {
+      return localStorage.getItem(VERIFIER_STORAGE_KEY) || ''
+    } catch {
+      return ''
+    }
+  })
+
+  const activeVerifier = useMemo(() => {
+    if (!verifierOptions.length) {
+      const fallback =
+        user?.user_metadata?.full_name ||
+        user?.user_metadata?.name ||
+        user?.email?.split('@')[0] ||
+        'BPHC Admin'
+      return { name: fallback, avatar: user?.user_metadata?.avatar_url || '' }
+    }
+    const match = verifierOptions.find((o) => o.name === selectedVerifierName)
+    return match || verifierOptions[0]
+  }, [verifierOptions, selectedVerifierName, user])
+
+  const handleSelectVerifier = (nextName) => {
+    setSelectedVerifierName(nextName)
+    try {
+      localStorage.setItem(VERIFIER_STORAGE_KEY, nextName)
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     const paths = Array.from(
@@ -129,6 +208,38 @@ export default function UtrQueueTab({
     })
   }, [bookings, busFilter, statusFilter, search])
 
+  const triggerStatusEmail = async (bookingId, status, labelPrefix) => {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        onToast(`${labelPrefix} (email skipped)`)
+        return
+      }
+      const res = await fetch('/api/send-status-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          bookingId,
+          status,
+          siteOrigin: window.location.origin,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok && json?.sent) {
+        onToast(`${labelPrefix} & email sent`)
+      } else {
+        onToast(`${labelPrefix} (email skipped)`)
+      }
+    } catch {
+      onToast(`${labelPrefix} (email skipped)`)
+    }
+  }
+
   const handleOpenProof = async (booking, bus, route) => {
     setProofModal({ booking, bus, route })
     const path = booking.payment_proof_url
@@ -149,14 +260,19 @@ export default function UtrQueueTab({
     try {
       const { error } = await supabase
         .from('shuttle_bookings')
-        .update({ status: 'verified' })
+        .update({
+          status: 'verified',
+          verified_by_name: activeVerifier.name || null,
+          verified_by_avatar: activeVerifier.avatar || null,
+        })
         .eq('id', booking.id)
       if (error) throw error
       if (proofModal?.booking?.id === booking.id) {
         setProofModal(null)
       }
-      onToast(`Approved ${booking.name} (${booking.bits_id})`)
       await onReload()
+      // Non-blocking email notification
+      triggerStatusEmail(booking.id, 'verified', 'Verified')
     } catch (err) {
       onToast(err?.message || 'Failed to approve booking', 'error')
     } finally {
@@ -177,17 +293,18 @@ export default function UtrQueueTab({
         .eq('id', booking.id)
       if (error) throw error
 
+      let prefix = 'Rejected'
       if (reopenBus && booking.bus_id) {
         const { error: busErr } = await supabase
           .from('shuttle_buses')
           .update({ status: 'open' })
           .eq('id', booking.bus_id)
         if (busErr) throw busErr
-        onToast(`Rejected & reopened Bus #${busMap[booking.bus_id]?.bus_number || 1}`)
-      } else {
-        onToast(`Rejected booking for ${booking.name}`)
+        prefix = `Rejected & reopened Bus #${busMap[booking.bus_id]?.bus_number || 1}`
       }
       await onReload()
+      // Non-blocking rejection email notification
+      triggerStatusEmail(booking.id, 'rejected', prefix)
     } catch (err) {
       onToast(err?.message || 'Failed to reject booking', 'error')
     } finally {
@@ -265,7 +382,7 @@ export default function UtrQueueTab({
         </div>
       </div>
 
-      {/* Controls */}
+      {/* Controls + "Approving as" Verifier Selector */}
       <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
@@ -304,29 +421,61 @@ export default function UtrQueueTab({
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {[
-            { id: 'all', label: `All (${bookings.length})` },
-            { id: 'pending', label: `Pending (${kpis.pending})` },
-            { id: 'verified', label: `Verified (${kpis.verified})` },
-            {
-              id: 'rejected',
-              label: `Rejected (${bookings.filter((b) => String(b.status).toLowerCase() === 'rejected').length})`,
-            },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer ${
-                statusFilter === tab.id
-                  ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
-                  : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* Status pills + Verified-By selector */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'all', label: `All (${bookings.length})` },
+              { id: 'pending', label: `Pending (${kpis.pending})` },
+              { id: 'verified', label: `Verified (${kpis.verified})` },
+              {
+                id: 'rejected',
+                label: `Rejected (${bookings.filter((b) => String(b.status).toLowerCase() === 'rejected').length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer ${
+                  statusFilter === tab.id
+                    ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                    : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {verifierOptions.length > 0 && (
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] pl-2 pr-2.5 py-1 text-[11.5px]">
+              <PersonAvatar
+                src={activeVerifier.avatar}
+                name={activeVerifier.name}
+                size="xs"
+              />
+              <span className="text-[#78756C] dark:text-[#9C9990] font-medium hidden sm:inline">
+                Verifying as:
+              </span>
+              <select
+                aria-label="Verified by identity"
+                value={activeVerifier.name}
+                onChange={(e) => handleSelectVerifier(e.target.value)}
+                className="bg-transparent font-semibold text-[#141413] dark:text-[#F4F2EC] focus:outline-none cursor-pointer text-[12px]"
+              >
+                {verifierOptions.map((opt) => (
+                  <option
+                    key={opt.name}
+                    value={opt.name}
+                    className="bg-white dark:bg-[#171716] text-[#141413] dark:text-[#F4F2EC]"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
@@ -431,7 +580,7 @@ export default function UtrQueueTab({
                   </span>
                 </div>
 
-                {/* Bus & Contact line */}
+                {/* Bus, Contact & Verified-By line */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
                   <span>
                     {bus
@@ -439,15 +588,23 @@ export default function UtrQueueTab({
                       : 'Bus info unavailable'}{' '}
                     · {bk.drop_stop} ({bk.luggage || 'Standard'})
                   </span>
-                  {bk.phone && (
-                    <a
-                      href={`tel:${bk.phone}`}
-                      className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
-                    >
-                      <Phone className="w-3 h-3" />
-                      {bk.phone}
-                    </a>
-                  )}
+                  <div className="flex items-center gap-2.5">
+                    {st === 'verified' && bk.verified_by_name?.trim() && (
+                      <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0F6E4A] dark:text-[#10B981] font-medium">
+                        <UserCheck className="w-3 h-3" />
+                        <span>{bk.verified_by_name}</span>
+                      </span>
+                    )}
+                    {bk.phone && (
+                      <a
+                        href={`tel:${bk.phone}`}
+                        className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
+                      >
+                        <Phone className="w-3 h-3" />
+                        {bk.phone}
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 {/* Action Pills + Payment Screenshot Thumbnail/Button */}
@@ -694,6 +851,7 @@ export default function UtrQueueTab({
           buses={buses}
           routes={routes}
           bookings={bookings}
+          verifier={activeVerifier}
           onClose={() => setManualOpen(false)}
           onSaved={async () => {
             setManualOpen(false)
@@ -706,7 +864,7 @@ export default function UtrQueueTab({
   )
 }
 
-function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
+function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSaved }) {
   const routeMap = useMemo(() => {
     const m = {}
     for (const r of routes) m[r.id] = r
@@ -774,6 +932,8 @@ function ManualBookingModal({ buses, routes, bookings, onClose, onSaved }) {
         seat_number: nextSeat,
         pass_code: generatePassCode(),
         status,
+        verified_by_name: status === 'verified' ? verifier?.name || null : null,
+        verified_by_avatar: status === 'verified' ? verifier?.avatar || null : null,
         boarded: false,
         is_manual: true,
       })

@@ -6,6 +6,7 @@ import AuthModal from './components/AuthModal'
 import HomePage from './pages/HomePage'
 
 const PassPage = lazy(() => import('./pages/PassPage'))
+const SupportPage = lazy(() => import('./pages/SupportPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 
 function PageFallback() {
@@ -27,6 +28,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/pass" element={<PassPage />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

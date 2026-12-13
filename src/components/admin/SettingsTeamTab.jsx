@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import {
+  Headset,
   ImagePlus,
   Loader2,
   Plus,
   Save,
   Shield,
   Trash2,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react'
 import { supabase, uploadToBusMedia } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { BITS_DOMAIN, isBitsEmail } from '../../lib/format'
+import PersonAvatar from '../PersonAvatar'
 
 const ROLE_OPTIONS = [
   {
@@ -38,6 +41,16 @@ const ROLE_PILL_STYLE = {
   gate: 'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
 }
 
+function normalizeContacts(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((c) => ({
+    name: c?.name || '',
+    role: c?.role || '',
+    phone: c?.phone || '',
+    avatar_url: c?.avatar_url || '',
+  }))
+}
+
 export default function SettingsTeamTab({
   config,
   routes,
@@ -55,8 +68,23 @@ export default function SettingsTeamTab({
   )
   const [supportWhatsapp, setSupportWhatsapp] = useState(config?.support_whatsapp || '')
   const [refundPolicy, setRefundPolicy] = useState(config?.refund_policy || '')
+  const [supportContacts, setSupportContacts] = useState(() =>
+    normalizeContacts(config?.support_contacts)
+  )
+  const [defaultCoordName, setDefaultCoordName] = useState(
+    config?.default_coordinator_name || ''
+  )
+  const [defaultCoordPhone, setDefaultCoordPhone] = useState(
+    config?.default_coordinator_phone || ''
+  )
+  const [defaultCoordAvatar, setDefaultCoordAvatar] = useState(
+    config?.default_coordinator_avatar || ''
+  )
+
   const [savingConfig, setSavingConfig] = useState(false)
+  const [savingContacts, setSavingContacts] = useState(false)
   const [uploadingQr, setUploadingQr] = useState(false)
+  const [uploadingKey, setUploadingKey] = useState('')
 
   // Route editor state
   const [routeModal, setRouteModal] = useState(null) // null | 'new' | routeObj
@@ -75,6 +103,10 @@ export default function SettingsTeamTab({
     setWaitlistWhatsappUrl(config.waitlist_whatsapp_url || '')
     setSupportWhatsapp(config.support_whatsapp || '')
     setRefundPolicy(config.refund_policy || '')
+    setSupportContacts(normalizeContacts(config.support_contacts))
+    setDefaultCoordName(config.default_coordinator_name || '')
+    setDefaultCoordPhone(config.default_coordinator_phone || '')
+    setDefaultCoordAvatar(config.default_coordinator_avatar || '')
   }, [config])
 
   const handleQrUpload = async (e) => {
@@ -113,6 +145,89 @@ export default function SettingsTeamTab({
       onToast(err?.message || 'Could not save settings', 'error')
     } finally {
       setSavingConfig(false)
+    }
+  }
+
+  const handleAddContactRow = () => {
+    setSupportContacts((prev) => [
+      ...prev,
+      { name: '', role: 'Shuttle Organizer', phone: '', avatar_url: '' },
+    ])
+  }
+
+  const handleUpdateContact = (idx, field, value) => {
+    setSupportContacts((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
+    )
+  }
+
+  const handleRemoveContact = (idx) => {
+    setSupportContacts((prev) => prev.filter((_, i) => i !== idx))
+  }
+
+  const handleContactAvatarUpload = async (idx, e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingKey(`contact-${idx}`)
+    try {
+      const publicUrl = await uploadToBusMedia(file, 'avatars')
+      handleUpdateContact(idx, 'avatar_url', publicUrl)
+      onToast('Organizer photo uploaded — click Save Support & Coordinator')
+    } catch (err) {
+      onToast(err?.message || 'Failed to upload profile photo', 'error')
+    } finally {
+      setUploadingKey('')
+      e.target.value = ''
+    }
+  }
+
+  const handleDefaultCoordAvatarUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingKey('default-coord')
+    try {
+      const publicUrl = await uploadToBusMedia(file, 'avatars')
+      setDefaultCoordAvatar(publicUrl)
+      onToast('Coordinator photo uploaded — click Save Support & Coordinator')
+    } catch (err) {
+      onToast(err?.message || 'Failed to upload coordinator photo', 'error')
+    } finally {
+      setUploadingKey('')
+      e.target.value = ''
+    }
+  }
+
+  const handleSaveContactsAndCoordinator = async (e) => {
+    e.preventDefault()
+    setSavingContacts(true)
+    try {
+      const cleanedContacts = supportContacts
+        .map((c) => ({
+          name: c.name.trim(),
+          role: c.role.trim(),
+          phone: c.phone.replace(/\D/g, '').slice(0, 12),
+          avatar_url: c.avatar_url.trim(),
+        }))
+        .filter((c) => c.name || c.phone)
+
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          support_contacts: cleanedContacts,
+          default_coordinator_name: defaultCoordName.trim(),
+          default_coordinator_phone: defaultCoordPhone.replace(/\D/g, '').slice(0, 12),
+          default_coordinator_avatar: defaultCoordAvatar.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+
+      if (error) throw error
+      onToast('Support organizers & default Gate Coordinator saved')
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not save support contacts', 'error')
+    } finally {
+      setSavingContacts(false)
     }
   }
 
@@ -312,7 +427,236 @@ export default function SettingsTeamTab({
         </form>
       </section>
 
-      {/* 2. Routes & Drop Stops */}
+      {/* 2. Support Organizers (/support) & Default Gate Coordinator */}
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+              <Headset className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+              <span>Support Organizers &amp; Default Gate Coordinator</span>
+            </h3>
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+              Shown on <code className="font-mono-tabular">/support</code>, Boarding Pass coordinator cards, and Verification stamps.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddContactRow}
+            className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] text-[12px] font-semibold px-3 py-1.5 transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Organizer</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveContactsAndCoordinator} className="p-4 space-y-5">
+          {/* Organizers List */}
+          <div className="space-y-3">
+            <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#78756C] dark:text-[#9C9990]">
+              Talk to Organizers ({supportContacts.length})
+            </p>
+
+            {supportContacts.length === 0 ? (
+              <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] rounded-xl border border-dashed border-[#DFDDD4] dark:border-[#2E2D2A] p-4 text-center">
+                No support organizers added yet. Click &ldquo;Add Organizer&rdquo; to add up to 3 campus coordinators with profile photos and WhatsApp numbers.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {supportContacts.map((contact, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl bg-[#FAF9F5] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <PersonAvatar
+                          src={contact.avatar_url}
+                          name={contact.name || `O${idx + 1}`}
+                          size="sm"
+                        />
+                        <label className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] text-[11.5px] font-semibold px-2.5 py-1.5 cursor-pointer transition">
+                          {uploadingKey === `contact-${idx}` ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <ImagePlus className="w-3 h-3" />
+                          )}
+                          <span>
+                            {uploadingKey === `contact-${idx}`
+                              ? 'Uploading...'
+                              : contact.avatar_url
+                                ? 'Change Photo'
+                                : 'Upload Photo'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingKey === `contact-${idx}`}
+                            onChange={(e) => handleContactAvatarUpload(idx, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveContact(idx)}
+                        className="p-1.5 rounded-lg text-[#8A877E] dark:text-[#7E7B73] hover:text-[#C93B3B] dark:hover:text-[#F87171] hover:bg-[#FDECEC] dark:hover:bg-[#C93B3B]/15 transition cursor-pointer"
+                        aria-label="Remove organizer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                          Name
+                        </label>
+                        <input
+                          type="text"
+                          value={contact.name}
+                          onChange={(e) => handleUpdateContact(idx, 'name', e.target.value)}
+                          placeholder="Ishit"
+                          className={`${inputCls} !py-1.5 text-[13px]`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                          Role
+                        </label>
+                        <input
+                          type="text"
+                          value={contact.role}
+                          onChange={(e) => handleUpdateContact(idx, 'role', e.target.value)}
+                          placeholder="Fleet & Operations"
+                          className={`${inputCls} !py-1.5 text-[13px]`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                          10-Digit WhatsApp
+                        </label>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          value={contact.phone}
+                          onChange={(e) =>
+                            handleUpdateContact(
+                              idx,
+                              'phone',
+                              e.target.value.replace(/\D/g, '').slice(0, 12)
+                            )
+                          }
+                          placeholder="9876543210"
+                          className={`${inputCls} !py-1.5 font-mono-tabular text-[13px]`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Default Gate Coordinator */}
+          <div className="pt-4 border-t border-[#EFECE4] dark:border-[#2A2926] space-y-3">
+            <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+              <span>Default Main Gate Coordinator (Fallback for all buses)</span>
+            </p>
+
+            <div className="rounded-xl bg-[#FAF9F5] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <PersonAvatar
+                    src={defaultCoordAvatar}
+                    name={defaultCoordName || 'GC'}
+                    size="sm"
+                  />
+                  <label className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] text-[11.5px] font-semibold px-2.5 py-1.5 cursor-pointer transition">
+                    {uploadingKey === 'default-coord' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3 h-3" />
+                    )}
+                    <span>
+                      {uploadingKey === 'default-coord'
+                        ? 'Uploading...'
+                        : defaultCoordAvatar
+                          ? 'Change Photo'
+                          : 'Upload Photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingKey === 'default-coord'}
+                      onChange={handleDefaultCoordAvatarUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {defaultCoordAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => setDefaultCoordAvatar('')}
+                    className="text-[11.5px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer"
+                  >
+                    Remove photo
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                    Coordinator Name
+                  </label>
+                  <input
+                    type="text"
+                    value={defaultCoordName}
+                    onChange={(e) => setDefaultCoordName(e.target.value)}
+                    placeholder="Ishit"
+                    className={`${inputCls} !py-1.5 text-[13px]`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                    10-Digit Phone / WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={defaultCoordPhone}
+                    onChange={(e) =>
+                      setDefaultCoordPhone(e.target.value.replace(/\D/g, '').slice(0, 12))
+                    }
+                    placeholder="9876543210"
+                    className={`${inputCls} !py-1.5 font-mono-tabular text-[13px]`}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingContacts || Boolean(uploadingKey)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2.5 transition cursor-pointer"
+            >
+              {savingContacts ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>Save Support &amp; Coordinator</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* 3. Routes & Drop Stops */}
       <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
         <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] flex items-center justify-between gap-2">
           <div>
@@ -379,7 +723,7 @@ export default function SettingsTeamTab({
         </div>
       </section>
 
-      {/* 3. Manage Admins & Roles (Owner Only) */}
+      {/* 4. Manage Admins & Roles (Owner Only) */}
       <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
         <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
           <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">

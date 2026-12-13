@@ -191,9 +191,9 @@ export default function AdminPage() {
                 .from('shuttle_waitlist')
                 .select('*')
                 .order('created_at', { ascending: true }),
-          isOwner
-            ? supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle()
-            : Promise.resolve({ data: null }),
+          isGate
+            ? Promise.resolve({ data: null })
+            : supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
           isOwner
             ? supabase.from('admin_users').select('*').order('created_at', { ascending: true })
             : Promise.resolve({ data: [] }),
@@ -283,6 +283,10 @@ export default function AdminPage() {
         driver_name: null,
         driver_phone: null,
         bus_plate: null,
+        whatsapp_group_url: '',
+        coordinator_name: bus.coordinator_name || null,
+        coordinator_phone: bus.coordinator_phone || null,
+        coordinator_avatar: bus.coordinator_avatar || null,
       })
 
       if (error) throw error
@@ -545,6 +549,7 @@ export default function AdminPage() {
             bookings={bookings}
             buses={buses}
             routes={routes}
+            config={config}
             waitlistCount={waitlist.length}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
@@ -553,6 +558,7 @@ export default function AdminPage() {
           <BusesTab
             buses={buses}
             routes={routes}
+            config={config}
             statsMap={statsMap}
             onDuplicateBus={handleDuplicateBus}
             onReload={() => fetchAll({ silent: true })}

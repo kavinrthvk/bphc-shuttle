@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
   ImagePlus,
@@ -29,6 +30,7 @@ import {
   formatTime12h,
 } from '../lib/format'
 import QrCodeCanvas from './QrCodeCanvas'
+import PersonAvatar from './PersonAvatar'
 
 function formatFileSize(bytes) {
   if (!bytes) return ''
@@ -51,7 +53,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     user?.user_metadata?.name ||
     (user?.email ? user.email.split('@')[0] : '')
 
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(1) // 1 = details, 2 = UPI screenshot, 3 = warm confirmation
   const [name, setName] = useState(defaultName)
   const [bitsId, setBitsId] = useState('')
   const [phone, setPhone] = useState('')
@@ -80,6 +82,17 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const refundPolicy =
     config?.refund_policy?.trim() ||
     'Bus confirms at 70% capacity (12 hrs before departure). 100% refund if cancelled by organizers.'
+
+  const coordinator = {
+    name:
+      bus?.coordinator_name?.trim() ||
+      config?.default_coordinator_name?.trim() ||
+      'Main Gate Coordinator',
+    avatar:
+      bus?.coordinator_avatar?.trim() ||
+      config?.default_coordinator_avatar?.trim() ||
+      '',
+  }
 
   const upiDeepLink = buildUpiDeepLink({
     upiId,
@@ -181,8 +194,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       if (onBooked) {
         await onBooked()
       }
-      onClose()
-      navigate('/pass', { state: { justBooked: true } })
+      setStep(3)
     } catch (err) {
       setError(
         err?.message ||
@@ -193,12 +205,17 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     }
   }
 
+  const handleGoToPass = () => {
+    onClose()
+    navigate('/pass', { state: { justBooked: true } })
+  }
+
   const useUploadedQr = Boolean(config?.qr_url?.trim()) && !qrImgFailed
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-0 sm:p-4"
-      onClick={onClose}
+      onClick={step === 3 ? handleGoToPass : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="booking-modal-title"
@@ -213,10 +230,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] dark:text-[#10B981] bg-[#E8F5EE] dark:bg-[#10B981]/15 px-2 py-0.5 rounded-full">
-                  Step {step} of 2
+                  {step === 3 ? 'Seat Locked' : `Step ${step} of 2`}
                 </span>
                 <span className="text-[12px] text-[#78756C] dark:text-[#9C9990]">
-                  {step === 1 ? 'Passenger Details' : 'UPI Payment & Screenshot'}
+                  {step === 1
+                    ? 'Passenger Details'
+                    : step === 2
+                      ? 'UPI Payment & Screenshot'
+                      : 'Verification Queued'}
                 </span>
               </div>
               <h2
@@ -233,7 +254,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={step === 3 ? handleGoToPass : onClose}
               className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer"
               aria-label="Close booking modal"
             >
@@ -251,7 +272,49 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
             </div>
           )}
 
-          {step === 1 ? (
+          {step === 3 ? (
+            <div className="py-3 text-center space-y-5">
+              <div className="w-14 h-14 rounded-2xl bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981] mx-auto flex items-center justify-center">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+
+              <div>
+                <h3 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                  Your seat is reserved!
+                </h3>
+                <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-1">
+                  {name.trim()} · {bitsId.trim().toUpperCase()} · {dropStop}
+                </p>
+              </div>
+
+              {/* Warm Human Note with Gate Coordinator's Circular Avatar */}
+              <div className="rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-4 text-left flex items-start gap-3">
+                <PersonAvatar
+                  src={coordinator.avatar}
+                  name={coordinator.name}
+                  size="sm"
+                  className="mt-0.5"
+                />
+                <div className="min-w-0">
+                  <p className="text-[13.5px] leading-relaxed text-[#141413] dark:text-[#F4F2EC] font-medium">
+                    &ldquo;Seat locked — we&apos;ll verify your payment screenshot shortly and unlock your bus WhatsApp group.&rdquo;
+                  </p>
+                  <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] mt-1.5">
+                    — {coordinator.name}, Gate Coordinator
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoToPass}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14.5px] py-3.5 px-5 transition cursor-pointer"
+              >
+                <span>Open My Boarding Pass</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : step === 1 ? (
             <form id="booking-step1-form" onSubmit={handleNextStep} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -583,61 +646,63 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           )}
         </div>
 
-        {/* Footer CTA */}
-        <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-[#FAF9F6] dark:bg-[#131312] flex items-center justify-between gap-3 shrink-0">
-          {step === 1 ? (
-            <>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="booking-step1-form"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
-              >
-                <span>Continue to UPI</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  setError('')
-                  setStep(1)
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
-              </button>
-              <button
-                type="submit"
-                form="booking-step2-form"
-                disabled={submitting || !proofFile}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Uploading &amp; Booking...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Confirm Booking</span>
-                  </>
-                )}
-              </button>
-            </>
-          )}
-        </div>
+        {/* Footer CTA (hidden on confirmation step 3) */}
+        {step !== 3 && (
+          <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-[#FAF9F6] dark:bg-[#131312] flex items-center justify-between gap-3 shrink-0">
+            {step === 1 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="booking-step1-form"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                >
+                  <span>Continue to UPI</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setError('')
+                    setStep(1)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  form="booking-step2-form"
+                  disabled={submitting || !proofFile}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Uploading &amp; Booking...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Confirm Booking</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

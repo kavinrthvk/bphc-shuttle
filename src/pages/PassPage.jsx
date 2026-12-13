@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Clock,
+  MessageCircle,
   Phone,
   RefreshCw,
   Share2,
@@ -20,14 +22,19 @@ import {
   formatTicketDate,
   formatTime12h,
   padTwo,
+  parseTimeToMinutes,
 } from '../lib/format'
 import QrCodeCanvas from '../components/QrCodeCanvas'
 import ThemeToggle from '../components/ThemeToggle'
+import PersonAvatar from '../components/PersonAvatar'
+import BottomNav from '../components/BottomNav'
 
 function getStatusMeta(status) {
   const s = String(status || 'pending').toLowerCase()
   if (s === 'verified' || s === 'confirmed') {
     return {
+      isVerified: true,
+      isPending: false,
       label: 'VERIFIED',
       badgeClass:
         'bg-[#0F6E4A] dark:bg-[#10B981] text-white dark:text-[#0E0E0D] border-[#0F6E4A] dark:border-[#10B981]',
@@ -36,6 +43,8 @@ function getStatusMeta(status) {
   }
   if (s === 'rejected' || s === 'cancelled') {
     return {
+      isVerified: false,
+      isPending: false,
       label: 'REJECTED',
       badgeClass:
         'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45',
@@ -43,10 +52,49 @@ function getStatusMeta(status) {
     }
   }
   return {
+    isVerified: false,
+    isPending: true,
     label: 'PENDING VERIFICATION',
     badgeClass:
       'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45',
     icon: Clock,
+  }
+}
+
+function resolveCoordinator(bus, config) {
+  const name =
+    bus?.coordinator_name?.trim() || config?.default_coordinator_name?.trim() || ''
+  const phone =
+    bus?.coordinator_phone?.trim() || config?.default_coordinator_phone?.trim() || ''
+  const avatar =
+    bus?.coordinator_avatar?.trim() || config?.default_coordinator_avatar?.trim() || ''
+  if (!name && !phone) return null
+  return { name: name || 'Main Gate Coordinator', phone, avatar }
+}
+
+function isWithin24HoursOfDeparture(bus) {
+  if (!bus?.travel_date) return false
+  const match = String(bus.travel_date).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!match) return false
+  const mins = parseTimeToMinutes(bus.departure_time) ?? 0
+  const depDate = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Math.floor(mins / 60),
+    mins % 60
+  )
+  const diffMs = depDate.getTime() - Date.now()
+  return diffMs <= 24 * 60 * 60 * 1000 && diffMs >= -2 * 60 * 60 * 1000
+}
+
+function buildContactLinks(phone, contextText) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (!digits) return { tel: '', wa: '' }
+  const withCc = digits.length === 10 ? `91${digits}` : digits
+  return {
+    tel: `tel:+${withCc}`,
+    wa: `https://wa.me/${withCc}?text=${encodeURIComponent(contextText)}`,
   }
 }
 
@@ -58,6 +106,7 @@ export default function PassPage() {
   const [bookings, setBookings] = useState([])
   const [busMap, setBusMap] = useState({})
   const [routeMap, setRouteMap] = useState({})
+  const [config, setConfig] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -76,7 +125,7 @@ export default function PassPage() {
     setLoading(true)
     setError('')
     try {
-      const [bookingsRes, busesRes, routesRes] = await Promise.all([
+      const [bookingsRes, busesRes, routesRes, configRes] = await Promise.all([
         supabase
           .from('shuttle_bookings')
           .select('*')
@@ -84,6 +133,7 @@ export default function PassPage() {
           .order('created_at', { ascending: false }),
         supabase.from('shuttle_buses').select('*'),
         supabase.from('shuttle_routes').select('*'),
+        supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
       ])
 
       if (bookingsRes.error) throw bookingsRes.error
@@ -96,6 +146,7 @@ export default function PassPage() {
       setBookings(bookingsRes.data || [])
       setBusMap(bMap)
       setRouteMap(rMap)
+      setConfig(configRes.data || null)
     } catch (err) {
       setError(err?.message || 'Unable to load your boarding passes.')
     } finally {
@@ -134,12 +185,16 @@ export default function PassPage() {
         })
         return
       } catch {
-        // User cancelled or share unsupported, fall back to clipboard
+        // fallback to clipboard
       }
     }
     const ok = await copyToClipboard(text)
     if (ok) showToast('Boarding pass details copied to clipboard')
   }
+
+  const latestCoordinator = bookings[0]
+    ? resolveCoordinator(busMap[bookings[0].bus_id], config)
+    : resolveCoordinator(null, config)
 
   return (
     <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
@@ -182,7 +237,7 @@ export default function PassPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-5 pb-12 space-y-5">
+      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-5 pb-28 space-y-5">
         {toast && (
           <div className="rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] px-4 py-2.5 text-[13px] font-medium flex items-center justify-center gap-2 shadow-lg">
             <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A]" />
@@ -190,13 +245,25 @@ export default function PassPage() {
           </div>
         )}
 
+        {/* Warm Human Post-Booking Note with Gate Coordinator Avatar */}
         {justBooked && (
-          <div className="rounded-2xl bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#B8DFCD] dark:border-[#10B981]/40 p-3.5 text-[13px] text-[#0F6E4A] dark:text-[#10B981] flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            <p className="font-medium leading-snug">
-              Seat reserved! Your pass is ready below—its status will switch to{' '}
-              <span className="font-bold">VERIFIED</span> once organizers verify your payment.
-            </p>
+          <div className="rounded-2xl bg-[#E8F5EE] dark:bg-[#10B981]/12 border border-[#B8DFCD] dark:border-[#10B981]/35 p-3.5 flex items-start gap-3">
+            <PersonAvatar
+              src={latestCoordinator?.avatar}
+              name={latestCoordinator?.name || 'Coordinator'}
+              size="sm"
+              className="mt-0.5"
+            />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-snug text-[#0F6E4A] dark:text-[#10B981]">
+                Seat locked — we&apos;ll verify your payment screenshot shortly and unlock your bus WhatsApp group.
+              </p>
+              {latestCoordinator?.name && (
+                <p className="text-[11.5px] text-[#0F6E4A]/80 dark:text-[#10B981]/80 mt-0.5">
+                  — {latestCoordinator.name}, BPHC Shuttle Team
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -269,6 +336,17 @@ export default function PassPage() {
             const hasDriverInfo = Boolean(
               bus?.driver_name || bus?.driver_phone || bus?.bus_plate
             )
+            const whatsappGroupUrl = bus?.whatsapp_group_url?.trim() || ''
+            const showBusWhatsApp = statusMeta.isVerified && Boolean(whatsappGroupUrl)
+            const coordinator = resolveCoordinator(bus, config)
+            const highlightCoordinator =
+              statusMeta.isVerified || isWithin24HoursOfDeparture(bus)
+            const coordLinks = coordinator
+              ? buildContactLinks(
+                  coordinator.phone,
+                  `Hi ${coordinator.name}, I'm ${booking.name} (${booking.bits_id}, Pass ${booking.pass_code || ''}) on Bus #${padTwo(bus?.bus_number || 1)}.`
+                )
+              : { tel: '', wa: '' }
 
             return (
               <article
@@ -277,17 +355,30 @@ export default function PassPage() {
               >
                 {/* Upper Ticket Section */}
                 <div className="px-6 pt-6 pb-5">
-                  {/* Status Pill */}
-                  <div className="flex items-center justify-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1 font-mono-tabular text-[11.5px] font-bold tracking-[0.06em] uppercase ${statusMeta.badgeClass}`}
-                    >
-                      {statusMeta.label}
-                    </span>
-                    {booking.boarded && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#B8DFCD] dark:border-[#10B981]/40 px-2.5 py-1 font-mono-tabular text-[10.5px] font-bold text-[#0F6E4A] dark:text-[#10B981]">
-                        BOARDED
+                  {/* Status Pill + Verified By Stamp */}
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="flex items-center justify-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1 font-mono-tabular text-[11.5px] font-bold tracking-[0.06em] uppercase ${statusMeta.badgeClass}`}
+                      >
+                        {statusMeta.label}
                       </span>
+                      {booking.boarded && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#B8DFCD] dark:border-[#10B981]/40 px-2.5 py-1 font-mono-tabular text-[10.5px] font-bold text-[#0F6E4A] dark:text-[#10B981]">
+                          BOARDED
+                        </span>
+                      )}
+                    </div>
+
+                    {statusMeta.isVerified && booking.verified_by_name?.trim() && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] pl-1 pr-2.5 py-0.5 text-[11px] font-medium text-[#5C5A52] dark:text-[#B8B5AC]">
+                        <PersonAvatar
+                          src={booking.verified_by_avatar}
+                          name={booking.verified_by_name}
+                          size="xs"
+                        />
+                        <span>Verified by {booking.verified_by_name}</span>
+                      </div>
                     )}
                   </div>
 
@@ -399,6 +490,20 @@ export default function PassPage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Per-Bus WhatsApp Group CTA — Unlocked ONLY When Verified */}
+                  {showBusWhatsApp && (
+                    <a
+                      href={whatsappGroupUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[13.5px] py-3 px-4 shadow-xs transition"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Join Bus WhatsApp Group</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </a>
+                  )}
                 </div>
 
                 {/* Perforated Divider */}
@@ -406,8 +511,8 @@ export default function PassPage() {
                   <div className="ticket-divider-line" />
                 </div>
 
-                {/* Lower QR & Driver Details Section (Mockup #2) */}
-                <div className="px-6 pt-3 pb-5">
+                {/* Lower QR, Driver & Gate Coordinator Section */}
+                <div className="px-6 pt-3 pb-5 space-y-4">
                   <div className="flex items-center gap-4">
                     {/* CRITICAL: Always inside crisp white padded square for reliable camera scanning */}
                     <div className="qr-frame shrink-0">
@@ -481,8 +586,72 @@ export default function PassPage() {
                     </div>
                   </div>
 
+                  {/* Gate Coordinator Block */}
+                  {coordinator && (
+                    <div
+                      className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                        highlightCoordinator
+                          ? 'bg-[#E8F5EE]/65 dark:bg-[#10B981]/10 border-[#B8DFCD] dark:border-[#10B981]/35'
+                          : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] border-[#E4E2DA] dark:border-[#2A2926]'
+                      }`}
+                    >
+                      <p
+                        className={`text-[11px] font-semibold leading-snug ${
+                          highlightCoordinator
+                            ? 'text-[#0F6E4A] dark:text-[#10B981]'
+                            : 'text-[#6B6860] dark:text-[#9C9990]'
+                        }`}
+                      >
+                        {highlightCoordinator
+                          ? 'Your Main Gate Coordinator — call or WhatsApp if you need help boarding'
+                          : 'Main Gate Coordinator'}
+                      </p>
+
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PersonAvatar
+                            src={coordinator.avatar}
+                            name={coordinator.name}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] truncate">
+                              {coordinator.name}
+                            </p>
+                            {coordinator.phone && (
+                              <p className="font-mono-tabular text-[11.5px] text-[#6B6860] dark:text-[#9C9990]">
+                                {coordinator.phone}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {coordLinks.tel && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <a
+                              href={coordLinks.wa}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-xl bg-white dark:bg-[#171716] border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[11.5px] px-2.5 py-1.5 hover:bg-[#E8F5EE] dark:hover:bg-[#10B981]/20 transition"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp</span>
+                            </a>
+                            <a
+                              href={coordLinks.tel}
+                              className="inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] p-1.5 hover:bg-[#F6F5F0] dark:hover:bg-[#262523] transition"
+                              aria-label={`Call ${coordinator.name}`}
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Ticket Footer */}
-                  <div className="mt-5 pt-3.5 border-t border-[#F0EEE7] dark:border-[#232220] flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-[#F0EEE7] dark:border-[#232220] flex items-center justify-between gap-2">
                     <p className="text-[9.5px] font-semibold tracking-[0.12em] uppercase text-[#8A877E] dark:text-[#7E7B73]">
                       BITS Pilani Hyderabad Campus • Intercity Transit
                     </p>
@@ -500,6 +669,8 @@ export default function PassPage() {
           })
         )}
       </main>
+
+      <BottomNav />
     </div>
   )
 }
