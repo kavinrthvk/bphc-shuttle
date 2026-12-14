@@ -7,6 +7,7 @@ import {
   Check,
   ClipboardCheck,
   Clock,
+  LayoutGrid,
   Loader2,
   Mail,
   MessagesSquare,
@@ -21,6 +22,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { buildNextBusLabel, formatBusLabel } from '../lib/format'
 import ThemeToggle from '../components/ThemeToggle'
+import LiveBoardTab from '../components/admin/LiveBoardTab'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
 import BusesTab from '../components/admin/BusesTab'
 import WaitlistTab from '../components/admin/WaitlistTab'
@@ -29,6 +31,7 @@ import GateCheckInTab from '../components/admin/GateCheckInTab'
 import SettingsTeamTab from '../components/admin/SettingsTeamTab'
 
 const ALL_TABS = [
+  { id: 'live_board', label: 'Live Board', icon: LayoutGrid, roles: ['owner', 'ops', 'gate'] },
   { id: 'utr', label: 'Verification Queue', icon: Clock, roles: ['owner', 'ops'] },
   { id: 'buses', label: 'Buses & Slots', icon: Bus, roles: ['owner', 'ops'] },
   { id: 'waitlist', label: 'Waitlist', icon: Users, roles: ['owner', 'ops'] },
@@ -65,6 +68,15 @@ const ROLE_BADGE_STYLES = {
 
 const VALID_ROLES = new Set(['owner', 'ops', 'gate'])
 
+function getDefaultTabForRole(resolvedRole) {
+  const isDesktop =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 1024px)').matches
+  if (isDesktop) return 'live_board'
+  return resolvedRole === 'gate' ? 'checkin' : 'utr'
+}
+
 export default function AdminPage() {
   const {
     user,
@@ -77,7 +89,8 @@ export default function AdminPage() {
 
   const [role, setRole] = useState(null)
   const [roleLoading, setRoleLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('utr')
+  const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('owner'))
+  const [utrNav, setUtrNav] = useState({ key: 0, statusFilter: 'all', focusBusId: '' })
 
   const [routes, setRoutes] = useState([])
   const [buses, setBuses] = useState([])
@@ -103,6 +116,16 @@ export default function AdminPage() {
     )
   }, [])
 
+  const handleJumpToPending = useCallback(() => {
+    setUtrNav({ key: Date.now(), statusFilter: 'pending', focusBusId: '' })
+    setActiveTab('utr')
+  }, [])
+
+  const handleJumpToVerifyBus = useCallback((busId) => {
+    setUtrNav({ key: Date.now(), statusFilter: 'pending', focusBusId: busId })
+    setActiveTab('utr')
+  }, [])
+
   // Fetch authoritative role on /admin mount via get_admin_role() RPC (with admin_users fallback)
   useEffect(() => {
     if (authLoading) return
@@ -124,7 +147,7 @@ export default function AdminPage() {
         if (!active) return
         if (!rpcErr && VALID_ROLES.has(cleanRpc)) {
           setRole(cleanRpc)
-          setActiveTab(cleanRpc === 'gate' ? 'checkin' : 'utr')
+          setActiveTab(getDefaultTabForRole(cleanRpc))
           setRoleLoading(false)
           return
         }
@@ -147,13 +170,13 @@ export default function AdminPage() {
 
         setRole(resolved)
         if (resolved) {
-          setActiveTab(resolved === 'gate' ? 'checkin' : 'utr')
+          setActiveTab(getDefaultTabForRole(resolved))
         }
       } catch {
         if (!active) return
         setRole(ctxRole || null)
         if (ctxRole) {
-          setActiveTab(ctxRole === 'gate' ? 'checkin' : 'utr')
+          setActiveTab(getDefaultTabForRole(ctxRole))
         }
       } finally {
         if (active) setRoleLoading(false)
@@ -228,7 +251,7 @@ export default function AdminPage() {
           isOwner
             ? supabase.from('admin_users').select('*').order('created_at', { ascending: true })
             : Promise.resolve({ data: [] }),
-          isGate ? Promise.resolve({ data: [] }) : supabase.rpc('get_live_bus_stats'),
+          supabase.rpc('get_live_bus_stats'),
         ])
 
         setRoutes(routesRes.data || [])
@@ -272,7 +295,7 @@ export default function AdminPage() {
         fetchAll({ silent: true })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_waitlist' }, () => {
-        if (role !== 'gate') fetchAll({ silent: true })
+        fetchAll({ silent: true })
       })
       .on(
         'postgres_changes',
@@ -286,6 +309,15 @@ export default function AdminPage() {
     return () => {
       supabase.removeChannel(channel)
     }
+  }, [user, role, fetchAll])
+
+  // 30-second silent fallback refresh so Live Board stays fresh if left open on a laptop
+  useEffect(() => {
+    if (!user || !role) return
+    const timer = window.setInterval(() => {
+      fetchAll({ silent: true })
+    }, 30_000)
+    return () => window.clearInterval(timer)
   }, [user, role, fetchAll])
 
   const handleEmailWaitlist = async (bus, overrides = {}) => {
@@ -596,12 +628,16 @@ export default function AdminPage() {
   }
 
   const roleBadge = ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.gate
+  const isLiveBoard = effectiveTab === 'live_board'
+  const containerWidthClass = isLiveBoard ? 'max-w-[1400px]' : 'max-w-3xl'
 
   return (
     <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
       {/* Dark Charcoal Header matching Mockup #2 right + Role Badge + Theme Toggle */}
       <header className="sticky top-0 z-30 bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926]">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+        <div
+          className={`${containerWidthClass} mx-auto px-4 h-14 flex items-center justify-between gap-2 transition-[max-width] duration-200`}
+        >
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <Link
               to="/"
@@ -643,7 +679,7 @@ export default function AdminPage() {
           <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
             <nav
               aria-label="Admin sections"
-              className="max-w-3xl mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+              className={`${containerWidthClass} mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar transition-[max-width] duration-200`}
             >
               {visibleTabs.map((tab) => {
                 const Icon = tab.icon
@@ -662,7 +698,16 @@ export default function AdminPage() {
                     key={tab.id}
                     id={`admin-tab-${tab.id}`}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => {
+                      if (tab.id === 'utr' && effectiveTab !== 'utr') {
+                        setUtrNav((prev) =>
+                          prev.focusBusId || prev.statusFilter !== 'all'
+                            ? { key: prev.key + 1, statusFilter: 'all', focusBusId: '' }
+                            : prev
+                        )
+                      }
+                      setActiveTab(tab.id)
+                    }}
                     className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition cursor-pointer ${
                       active
                         ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
@@ -691,7 +736,9 @@ export default function AdminPage() {
           </div>
         ) : (
           <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
-            <div className="max-w-3xl mx-auto px-4 py-2 flex items-center justify-between text-[12.5px]">
+            <div
+              className={`${containerWidthClass} mx-auto px-4 py-2 flex items-center justify-between text-[12.5px]`}
+            >
               <span className="inline-flex items-center gap-1.5 font-bold text-[#141413] dark:text-[#F4F2EC]">
                 <ClipboardCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
                 <span>Main Gate Check-In</span>
@@ -771,26 +818,68 @@ export default function AdminPage() {
         </div>
       )}
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-14">
+      <main
+        className={`flex-1 ${containerWidthClass} w-full mx-auto px-4 ${
+          isLiveBoard ? 'py-4 pb-10' : 'py-5 pb-14'
+        } transition-[max-width] duration-200`}
+      >
         {loading ? (
           <div className="space-y-3 animate-pulse">
-            {role !== 'gate' && (
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-              </div>
+            {isLiveBoard ? (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                    <div
+                      key={i}
+                      className="h-36 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]"
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                {role !== 'gate' && (
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                  </div>
+                )}
+                <div className="h-44 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+              </>
             )}
-            <div className="h-44 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
           </div>
+        ) : effectiveTab === 'live_board' ? (
+          <LiveBoardTab
+            adminRole={role}
+            buses={buses}
+            routes={routes}
+            bookings={bookings}
+            waitlist={waitlist}
+            statsMap={statsMap}
+            refreshing={refreshing}
+            onRefresh={() => fetchAll({ silent: true })}
+            onJumpToPending={handleJumpToPending}
+            onJumpToVerifyBus={handleJumpToVerifyBus}
+            onToast={showToast}
+          />
         ) : effectiveTab === 'utr' && (role === 'owner' || role === 'ops') ? (
           <UtrQueueTab
+            key={utrNav.key}
             bookings={bookings}
             buses={buses}
             routes={routes}
             config={config}
             statsMap={statsMap}
             waitlistCount={waitlist.length}
+            initialStatusFilter={utrNav.statusFilter}
+            focusBusId={utrNav.focusBusId}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

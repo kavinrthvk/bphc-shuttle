@@ -65,6 +65,8 @@ export default function UtrQueueTab({
   config,
   statsMap = {},
   waitlistCount,
+  initialStatusFilter = 'all',
+  focusBusId = '',
   onReload,
   onToast,
 }) {
@@ -72,16 +74,30 @@ export default function UtrQueueTab({
 
   const [search, setSearch] = useState('')
   const [busFilter, setBusFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter)
   const [busyId, setBusyId] = useState('')
   const [rejectPrompt, setRejectPrompt] = useState(null) // { booking, bus }
   const [manualOpen, setManualOpen] = useState(false)
-  const [expandedOverrides, setExpandedOverrides] = useState({}) // { [busKey]: boolean }
+  const [expandedOverrides, setExpandedOverrides] = useState(() =>
+    focusBusId ? { [focusBusId]: true } : {}
+  ) // { [busKey]: boolean }
 
   // Signed URL cache for private `payment-proofs` screenshots
   const [signedUrls, setSignedUrls] = useState({})
   const requestedPathsRef = useRef(new Set())
   const [proofModal, setProofModal] = useState(null) // { booking, bus, route }
+
+  // Smoothly scroll to the focused bus accordion when jumping from Live Board
+  useEffect(() => {
+    if (!focusBusId) return
+    const rafId = window.requestAnimationFrame(() => {
+      const el = document.getElementById(`bus-accordion-${focusBusId}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [focusBusId])
 
   // Build selectable "Verified by" organizer identity options from support_contacts + current Google profile
   const verifierOptions = useMemo(() => {
@@ -341,6 +357,9 @@ export default function UtrQueueTab({
   const isGroupExpanded = (group) => {
     if (expandedOverrides[group.key] !== undefined) {
       return expandedOverrides[group.key]
+    }
+    if (focusBusId && statusFilter === initialStatusFilter && !search.trim() && busFilter === 'all') {
+      return group.key === focusBusId
     }
     if (isNarrowedFilter) return true
     return group.pendingCount > 0
@@ -763,10 +782,17 @@ export default function UtrQueueTab({
             const expanded = isGroupExpanded(group)
             const busTitle = bus ? formatBusLabel(bus) : 'Unassigned Bus'
 
+            const isFocused = Boolean(focusBusId && focusBusId === group.key)
+
             return (
               <section
                 key={group.key}
-                className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden"
+                id={`bus-accordion-${group.key}`}
+                className={`scroll-mt-32 bg-white dark:bg-[#171716] rounded-2xl border overflow-hidden transition ${
+                  isFocused
+                    ? 'border-[#D97706] dark:border-[#F59E0B] ring-2 ring-[#D97706]/25 dark:ring-[#F59E0B]/25'
+                    : 'border-[#E4E2DA] dark:border-[#2A2926]'
+                }`}
               >
                 {/* Accordion Header */}
                 <button
