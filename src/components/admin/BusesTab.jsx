@@ -204,9 +204,9 @@ export default function BusesTab({
                       Seats Booked / Capacity
                     </span>
                     <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                      {booked}/{bus.capacity}{' '}
+                      {booked} / {bus.capacity}{' '}
                       <span className="text-[#78756C] dark:text-[#9C9990] font-normal">
-                        ({bus.confirm_threshold_pct || 70}% confirm)
+                        seats
                       </span>
                     </span>
                   </div>
@@ -353,7 +353,6 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
   const [vehicleType, setVehicleType] = useState(bus?.vehicle_type || '13-Seater AC Urbania')
   const [capacity, setCapacity] = useState(bus?.capacity ?? 13)
   const [fare, setFare] = useState(bus?.fare ?? 380)
-  const [confirmPct, setConfirmPct] = useState(bus?.confirm_threshold_pct ?? 70)
   const [status, setStatus] = useState(bus?.status || 'open')
   const [features, setFeatures] = useState(
     Array.isArray(bus?.features) ? bus.features : ['AC', 'Pushback', 'Luggage']
@@ -451,7 +450,6 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
         vehicle_type: vehicleType.trim(),
         capacity: Math.max(1, Number(capacity) || 13),
         fare: Math.max(0, Number(fare) || 0),
-        confirm_threshold_pct: Math.min(100, Math.max(1, Number(confirmPct) || 70)),
         status,
         features,
         photos,
@@ -635,9 +633,9 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
             </div>
           </div>
 
-          {/* Capacity, Fare, Confirm % */}
+          {/* Capacity & Fare */}
           <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-3.5 space-y-3">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11.5px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                   Seat Capacity
@@ -660,19 +658,6 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
                   min={0}
                   value={fare}
                   onChange={(e) => setFare(e.target.value)}
-                  className={`${inputCls} font-mono-tabular text-[14px] font-bold`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11.5px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                  Confirm %
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={confirmPct}
-                  onChange={(e) => setConfirmPct(e.target.value)}
                   className={`${inputCls} font-mono-tabular text-[14px] font-bold`}
                 />
               </div>

@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { getDisplayRefundPolicy } from '../lib/format'
 import PersonAvatar from '../components/PersonAvatar'
 import ThemeToggle from '../components/ThemeToggle'
 import BottomNav from '../components/BottomNav'
@@ -26,8 +27,8 @@ const QUICK_FAQS = [
     a: 'As soon as your payment is verified, the emerald "Join Bus WhatsApp Group" button unlocks directly on My Ticket (/pass) and in your confirmation email. Driver name, phone number, and vehicle plate appear on your pass before departure.',
   },
   {
-    q: 'What if my shuttle does not reach 70% capacity?',
-    a: 'Each slot confirms once 70% of seats are booked (at least 12 hours before departure). If organizers have to merge or cancel a slot, you get a choice of an alternate slot or a 100% UPI refund.',
+    q: 'What is the cancellation and refund policy?',
+    a: '100% full refund if a bus slot is cancelled by the organizers. Buses leave on time from Main Gate — no refunds for late arrivals or missed buses.',
   },
   {
     q: 'How much luggage can I bring on the shuttle?',
@@ -96,9 +97,7 @@ export default function SupportPage() {
     return []
   }, [config])
 
-  const refundPolicy =
-    config?.refund_policy?.trim() ||
-    'Bus confirms at 70% capacity (12 hrs before departure). 100% refund if cancelled by organizers.'
+  const refundPolicy = getDisplayRefundPolicy(config?.refund_policy)
 
   return (
     <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">

@@ -203,3 +203,23 @@ export const BUS_STATUS_OPTIONS = [
   'paused',
   'cancelled',
 ]
+
+export const DEFAULT_REFUND_POLICY =
+  '100% full refund if a bus slot is cancelled by the organizers.'
+
+/**
+ * Normalize refund policy copy so legacy 70% threshold / 12h prior text
+ * never surfaces in student-facing UI even if still present in DB config.
+ */
+export function getDisplayRefundPolicy(rawPolicy) {
+  const trimmed = typeof rawPolicy === 'string' ? rawPolicy.trim() : ''
+  if (!trimmed) return DEFAULT_REFUND_POLICY
+  if (
+    /70%|confirm(?:ation|s)?\s*(?:at|threshold)|12\s*(?:h|hr|hrs|hour|hours)\b/i.test(
+      trimmed
+    )
+  ) {
+    return DEFAULT_REFUND_POLICY
+  }
+  return trimmed
+}

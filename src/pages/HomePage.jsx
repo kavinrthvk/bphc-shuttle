@@ -3,7 +3,12 @@ import { Link } from 'react-router-dom'
 import { Bus, Calendar, MessageCircle, RefreshCw, Shield } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { formatDateShort, formatDateWithDay, parseTimeToMinutes } from '../lib/format'
+import {
+  formatDateShort,
+  formatDateWithDay,
+  getDisplayRefundPolicy,
+  parseTimeToMinutes,
+} from '../lib/format'
 import TopBar from '../components/TopBar'
 import BusCard from '../components/BusCard'
 import BookingModal from '../components/BookingModal'
@@ -384,12 +389,10 @@ export default function HomePage() {
 
         {/* Subtle Transit Policy & Support Footer */}
         <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926] text-[12px] text-[#78756C] dark:text-[#9C9990] space-y-2">
-          {config?.refund_policy && (
-            <p className="leading-relaxed">
-              <span className="font-semibold text-[#5C5A52] dark:text-[#C5C2B8]">Policy:</span>{' '}
-              {config.refund_policy}
-            </p>
-          )}
+          <p className="leading-relaxed">
+            <span className="font-semibold text-[#5C5A52] dark:text-[#C5C2B8]">Refund Policy:</span>{' '}
+            {getDisplayRefundPolicy(config?.refund_policy)}
+          </p>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="font-mono-tabular text-[11px] uppercase tracking-wider">
               BPHC Winter Break Transit

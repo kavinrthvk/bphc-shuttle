@@ -12,12 +12,9 @@ export default function BusCard({
   const capacity = Math.max(1, Number(bus.capacity || 13))
   const bookedCount = Math.max(0, Number(stats?.booked_count ?? 0))
   const waitlistCount = Math.max(0, Number(stats?.waitlist_count ?? 0))
-  const thresholdPct = Number(bus.confirm_threshold_pct || 70)
-  const thresholdSeats = Math.ceil((capacity * thresholdPct) / 100)
 
   const isFull = bookedCount >= capacity || bus.status === 'full'
-  const isConfirmed = !isFull && (bus.status === 'confirmed' || bookedCount >= thresholdSeats)
-  const remainingToConfirm = Math.max(0, thresholdSeats - bookedCount)
+  const seatsLeft = Math.max(0, capacity - bookedCount)
 
   const photos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
   const features = Array.isArray(bus.features) ? bus.features.filter(Boolean) : []
@@ -162,7 +159,7 @@ export default function BusCard({
             {isFull ? (
               <p className="text-[#78756C] dark:text-[#9C9990]">
                 <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                  {capacity}/{capacity}
+                  {capacity} / {capacity}
                 </span>{' '}
                 seats filled
                 {waitlistCount > 0 && (
@@ -175,23 +172,16 @@ export default function BusCard({
                   </>
                 )}
               </p>
-            ) : isConfirmed ? (
-              <p className="text-[#0F6E4A] dark:text-[#10B981] font-semibold">
-                Confirmed{' '}
-                <span className="font-mono-tabular">
-                  ({bookedCount}/{capacity})
-                </span>
-              </p>
             ) : (
               <p className="text-[#6B6860] dark:text-[#9C9990]">
                 <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                  {bookedCount}/{capacity}
+                  {bookedCount} / {capacity}
                 </span>{' '}
-                booked ·{' '}
+                seats ·{' '}
                 <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
-                  {remainingToConfirm}
+                  {seatsLeft}
                 </span>{' '}
-                more to confirm ({thresholdPct}%)
+                {seatsLeft === 1 ? 'seat left' : 'seats left'}
               </p>
             )}
           </div>

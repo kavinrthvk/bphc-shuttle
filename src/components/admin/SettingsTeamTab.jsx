@@ -545,11 +545,12 @@ export default function SettingsTeamTab({
           </div>
 
           <div>
-            <label className={labelCls}>Confirmation &amp; Refund Policy</label>
+            <label className={labelCls}>Refund Policy</label>
             <textarea
               rows={3}
               value={refundPolicy}
               onChange={(e) => setRefundPolicy(e.target.value)}
+              placeholder="100% full refund if a bus slot is cancelled by the organizers."
               className={`${inputCls} leading-relaxed`}
             />
           </div>

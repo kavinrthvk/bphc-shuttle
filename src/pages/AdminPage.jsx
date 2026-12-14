@@ -384,7 +384,6 @@ export default function AdminPage() {
         vehicle_type: bus.vehicle_type,
         capacity: bus.capacity,
         fare: bus.fare,
-        confirm_threshold_pct: bus.confirm_threshold_pct,
         features: bus.features || [],
         photos: bus.photos || [],
         status: 'open',
