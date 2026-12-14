@@ -159,7 +159,12 @@ export default function UtrQueueTab({
       new Set(
         bookings
           .map((bk) => bk.payment_proof_url)
-          .filter((p) => Boolean(p) && !requestedPathsRef.current.has(p))
+          .filter(
+            (p) =>
+              Boolean(p) &&
+              p !== 'CASH_ON_CAMPUS' &&
+              !requestedPathsRef.current.has(p)
+          )
       )
     )
     if (!paths.length) return

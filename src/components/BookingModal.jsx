@@ -71,6 +71,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
   const undertakingCheckboxRef = useRef(null)
+  const modalBodyRef = useRef(null)
   const compressionRunRef = useRef(0)
 
   const stops = useMemo(() => {
@@ -298,11 +299,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
       clearInterval(progressTimer)
       setUploadStageLabel(isCash ? 'Saving cash booking...' : 'Confirming your seat...')
-      setUploadProgress(84)
+      setUploadProgress(80)
 
-      const acceptedAt = new Date().toISOString()
+      const proofParam = isCash ? 'CASH_ON_CAMPUS' : storagePath
 
-      const rpcBaseParams = {
+      const { data: bookedData, error: rpcError } = await supabase.rpc('book_seat', {
         p_bus_id: bus.id,
         p_name: name.trim(),
         p_bits_id: bitsId.trim().toUpperCase(),
@@ -311,94 +312,66 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         p_luggage: luggage,
         p_flight_or_train: flightOrTrain.trim() || null,
         p_utr: optionalNote.trim() || '',
-        p_payment_proof_url: storagePath,
-      }
-
-      let { data: bookedData, error: rpcError } = await supabase.rpc('book_seat', rpcBaseParams)
-
-      if (
-        rpcError &&
-        (rpcError.code === 'PGRST202' ||
-          /payment_method|payment.?proof|screenshot/i.test(rpcError.message || ''))
-      ) {
-        const retry = await supabase.rpc('book_seat', {
-          ...rpcBaseParams,
-          p_payment_method: activePaymentMethod,
-        })
-        if (!retry.error) {
-          bookedData = retry.data
-          rpcError = null
-        }
-      }
+        p_payment_proof_url: proofParam,
+      })
 
       if (rpcError) {
         throw rpcError
       }
 
-      // Persist payment_method + undertaking_accepted_at on the created shuttle_bookings row
+      // Resolve new booking ID returned by book_seat and persist payment_method / cash proof null / undertaking timestamp via set_booking_meta RPC
       const bookingRow = Array.isArray(bookedData) ? bookedData[0] : bookedData
-      const bookedId =
+      let newBookingId =
         typeof bookedData === 'string'
           ? bookedData
           : bookingRow?.id || bookingRow?.booking_id || null
-      const bookedPassCode =
-        typeof bookingRow === 'object' && bookingRow?.pass_code
-          ? bookingRow.pass_code
-          : null
 
-      const bookingPatch = {
-        undertaking_accepted_at: acceptedAt,
-        payment_method: activePaymentMethod,
-      }
-      if (isCash) {
-        bookingPatch.payment_proof_url = null
+      if (!newBookingId && typeof bookingRow === 'object' && bookingRow?.pass_code) {
+        const { data: byPass } = await supabase
+          .from('shuttle_bookings')
+          .select('id')
+          .eq('pass_code', bookingRow.pass_code)
+          .maybeSingle()
+        if (byPass?.id) newBookingId = byPass.id
       }
 
-      try {
-        if (bookedId) {
-          const { error: updErr } = await supabase
-            .from('shuttle_bookings')
-            .update(bookingPatch)
-            .eq('id', bookedId)
-          if (updErr) console.warn('Could not save booking metadata:', updErr)
-        } else if (bookedPassCode) {
-          const { error: updErr } = await supabase
-            .from('shuttle_bookings')
-            .update(bookingPatch)
-            .eq('pass_code', bookedPassCode)
-          if (updErr) console.warn('Could not save booking metadata:', updErr)
-        } else if (user?.id) {
-          const { data: latestRow } = await supabase
-            .from('shuttle_bookings')
-            .select('id')
-            .eq('user_id', user.id)
-            .eq('bus_id', bus.id)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
+      if (!newBookingId && user?.id) {
+        const { data: latestRow } = await supabase
+          .from('shuttle_bookings')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('bus_id', bus.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (latestRow?.id) newBookingId = latestRow.id
+      }
 
-          if (latestRow?.id) {
-            const { error: updErr } = await supabase
-              .from('shuttle_bookings')
-              .update(bookingPatch)
-              .eq('id', latestRow.id)
-            if (updErr) console.warn('Could not save booking metadata:', updErr)
-          }
+      if (newBookingId) {
+        const { error: metaErr } = await supabase.rpc('set_booking_meta', {
+          p_booking_id: newBookingId,
+          p_payment_method: activePaymentMethod,
+        })
+        if (metaErr) {
+          console.warn('set_booking_meta failed:', metaErr)
         }
-      } catch (updErr) {
-        console.warn('Could not save booking metadata:', updErr)
+      }
+
+      setUploadProgress(96)
+      if (onBooked) {
+        await onBooked()
+      } else {
+        await supabase.rpc('get_live_bus_stats')
       }
 
       setUploadProgress(100)
-      if (onBooked) {
-        await onBooked()
-      }
       setStep(3)
     } catch (err) {
       setError(
         err?.message ||
           'Could not complete your booking. Please try again or check seat availability.'
       )
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     } finally {
       clearInterval(progressTimer)
       setSubmitting(false)
@@ -468,9 +441,12 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto px-5 py-4 flex-1">
+        <div ref={modalBodyRef} className="overflow-y-auto px-5 py-4 flex-1">
           {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] text-[#B91C1C] dark:text-[#FCA5A5]">
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
