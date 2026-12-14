@@ -16,11 +16,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { supabase, uploadPaymentProof } from '../lib/supabase'
 import {
-  MAX_PAYMENT_PROOF_BYTES,
-  supabase,
-  uploadPaymentProof,
-} from '../lib/supabase'
+  compressPaymentProofImage,
+  validatePaymentProofFile,
+} from '../lib/imageCompression'
 import { useAuth } from '../context/AuthContext'
 import {
   LUGGAGE_OPTIONS,
@@ -65,6 +65,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
   const undertakingCheckboxRef = useRef(null)
+  const compressionRunRef = useRef(0)
 
   const stops = useMemo(() => {
     const list = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
@@ -86,7 +87,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const [undertakingAgreed, setUndertakingAgreed] = useState(false)
 
   const [proofFile, setProofFile] = useState(null)
+  const [proofMeta, setProofMeta] = useState(null) // { originalSize, compressedSize, width, height }
   const [proofPreviewUrl, setProofPreviewUrl] = useState('')
+  const [compressing, setCompressing] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadStageLabel, setUploadStageLabel] = useState('')
   const [optionalNote, setOptionalNote] = useState('')
   const [copiedUpi, setCopiedUpi] = useState(false)
   const [qrImgFailed, setQrImgFailed] = useState(false)
@@ -155,31 +160,56 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     }
   }
 
-  const handlePickScreenshot = (e) => {
+  const handlePickScreenshot = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type || !file.type.startsWith('image/')) {
-      setError('Please select a valid image file (PNG, JPG, WebP, HEIC).')
+    const validationError = validatePaymentProofFile(file)
+    if (validationError) {
+      setError(validationError)
       e.target.value = ''
       return
     }
 
-    if (file.size > MAX_PAYMENT_PROOF_BYTES) {
-      setError('Screenshot exceeds 5MB limit. Please choose a smaller image.')
-      e.target.value = ''
-      return
-    }
-
+    const runId = ++compressionRunRef.current
     setError('')
-    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl)
-    setProofFile(file)
-    setProofPreviewUrl(URL.createObjectURL(file))
+    setCompressing(true)
+
+    try {
+      const result = await compressPaymentProofImage(file)
+      if (compressionRunRef.current !== runId) return
+
+      const nextPreviewUrl = URL.createObjectURL(result.file)
+      setProofFile(result.file)
+      setProofMeta({
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        width: result.width,
+        height: result.height,
+      })
+      setProofPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev)
+        return nextPreviewUrl
+      })
+    } catch (err) {
+      if (compressionRunRef.current !== runId) return
+      setError(
+        err?.message || 'Could not process this screenshot. Please choose a valid image file.'
+      )
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    } finally {
+      if (compressionRunRef.current === runId) {
+        setCompressing(false)
+      }
+    }
   }
 
   const handleClearScreenshot = () => {
+    compressionRunRef.current += 1
+    setCompressing(false)
     if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl)
     setProofFile(null)
+    setProofMeta(null)
     setProofPreviewUrl('')
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -191,6 +221,9 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       undertakingCheckboxRef.current?.focus()
       return
     }
+    if (compressing) {
+      return
+    }
     if (!proofFile) {
       setError('Please upload your UPI payment screenshot to confirm your seat.')
       return
@@ -198,8 +231,31 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
     setError('')
     setSubmitting(true)
+    setUploadStageLabel('Uploading screenshot...')
+    setUploadProgress(22)
+
+    const progressTimer = setInterval(() => {
+      setUploadProgress((prev) => (prev < 68 ? prev + 9 : prev))
+    }, 180)
+
     try {
-      const storagePath = await uploadPaymentProof(proofFile, user.id)
+      const storagePath = await uploadPaymentProof(proofFile, user.id, {
+        alreadyCompressed: Boolean(proofMeta),
+        onStage: (stage) => {
+          if (stage === 'compressing') {
+            setUploadStageLabel('Optimizing screenshot...')
+            setUploadProgress(15)
+          } else if (stage === 'uploading') {
+            setUploadStageLabel('Uploading screenshot...')
+            setUploadProgress((prev) => Math.max(prev, 32))
+          }
+        },
+      })
+
+      clearInterval(progressTimer)
+      setUploadStageLabel('Confirming your seat...')
+      setUploadProgress(84)
+
       const acceptedAt = new Date().toISOString()
 
       const { data: bookedData, error: rpcError } = await supabase.rpc('book_seat', {
@@ -255,6 +311,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         console.warn('Could not save undertaking_accepted_at:', updErr)
       }
 
+      setUploadProgress(100)
       if (onBooked) {
         await onBooked()
       }
@@ -265,7 +322,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           'Could not complete your booking. Please try again or check seat availability.'
       )
     } finally {
+      clearInterval(progressTimer)
       setSubmitting(false)
+      setUploadProgress(0)
+      setUploadStageLabel('')
     }
   }
 
@@ -686,7 +746,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                       </label>
                       <span className="font-mono-tabular text-[11px] text-[#78756C] dark:text-[#9C9990]">
-                        Image · Max 5MB
+                        Image · Max 15MB
                       </span>
                     </div>
 
@@ -695,53 +755,84 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       id="input-payment-screenshot"
                       type="file"
                       accept="image/*"
-                      disabled={!undertakingAgreed}
+                      disabled={!undertakingAgreed || submitting}
                       tabIndex={undertakingAgreed ? 0 : -1}
                       onChange={handlePickScreenshot}
                       className="hidden"
                     />
 
-                    {proofFile && proofPreviewUrl ? (
-                      <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/45 dark:bg-[#10B981]/10 p-3 flex items-center gap-3">
-                        <img
-                          src={proofPreviewUrl}
-                          alt="Payment screenshot preview"
-                          className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Screenshot attached</span>
-                          </div>
-                          <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
-                            {proofFile.name}
-                          </p>
-                          <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
-                            {formatFileSize(proofFile.size)}
-                          </p>
-                          <div className="mt-2 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={!undertakingAgreed}
-                              tabIndex={undertakingAgreed ? 0 : -1}
-                              onClick={() => fileInputRef.current?.click()}
-                              className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer"
-                            >
-                              Change
-                            </button>
-                            <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
-                            <button
-                              type="button"
-                              disabled={!undertakingAgreed}
-                              tabIndex={undertakingAgreed ? 0 : -1}
-                              onClick={handleClearScreenshot}
-                              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>Remove</span>
-                            </button>
+                    {compressing ? (
+                      <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/40 dark:bg-[#10B981]/10 px-4 py-5 space-y-2.5">
+                        <div className="flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          <span>Optimizing screenshot for upload...</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
+                          <div className="h-full w-2/3 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
+                        </div>
+                      </div>
+                    ) : proofFile && proofPreviewUrl ? (
+                      <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/45 dark:bg-[#10B981]/10 p-3 space-y-2.5">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={proofPreviewUrl}
+                            alt="Payment screenshot preview"
+                            className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Screenshot attached</span>
+                            </div>
+                            <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
+                              {proofFile.name}
+                            </p>
+                            <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
+                              {proofMeta && proofMeta.originalSize > proofMeta.compressedSize
+                                ? `${formatFileSize(proofMeta.originalSize)} → ${formatFileSize(proofFile.size)}`
+                                : formatFileSize(proofFile.size)}
+                            </p>
+                            <div className="mt-2 flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={!undertakingAgreed || submitting}
+                                tabIndex={undertakingAgreed ? 0 : -1}
+                                onClick={() => fileInputRef.current?.click()}
+                                className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer disabled:opacity-50"
+                              >
+                                Change
+                              </button>
+                              <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
+                              <button
+                                type="button"
+                                disabled={!undertakingAgreed || submitting}
+                                tabIndex={undertakingAgreed ? 0 : -1}
+                                onClick={handleClearScreenshot}
+                                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Remove</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
+
+                        {submitting && (
+                          <div className="pt-2 border-t border-[#CBE7D7] dark:border-[#10B981]/25 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11.5px] font-medium text-[#0F6E4A] dark:text-[#10B981]">
+                              <span>{uploadStageLabel || 'Uploading screenshot...'}</span>
+                              <span className="font-mono-tabular font-semibold">
+                                {uploadProgress}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#0F6E4A] dark:bg-[#10B981] transition-all duration-300 ease-out"
+                                style={{ width: `${Math.min(100, Math.max(8, uploadProgress))}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <button
@@ -759,14 +850,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                             Tap to Upload Payment Screenshot
                           </p>
                           <p className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-0.5">
-                            Screenshot of your GPay / PhonePe / Paytm receipt (max 5MB)
+                            Screenshot of your GPay / PhonePe / Paytm receipt (max 15MB)
                           </p>
                         </div>
                       </button>
                     )}
 
                     <p className="text-[11.5px] text-[#78756C] dark:text-[#9C9990] mt-1.5">
-                      Stored privately—only BPHC Shuttle organizers can view your receipt to verify payment.
+                      Stored privately—auto-optimized so UTR numbers stay crisp and fast to verify.
                     </p>
                   </div>
 
@@ -832,13 +923,18 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 <button
                   type="submit"
                   form="booking-step2-form"
-                  disabled={submitting || !undertakingAgreed || !proofFile}
+                  disabled={submitting || compressing || !undertakingAgreed || !proofFile}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
                 >
-                  {submitting ? (
+                  {compressing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Uploading &amp; Booking...</span>
+                      <span>Optimizing...</span>
+                    </>
+                  ) : submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{uploadStageLabel || 'Uploading & Booking...'}</span>
                     </>
                   ) : (
                     <>

@@ -1,4 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
+import {
+  MAX_PAYMENT_PROOF_BYTES,
+  compressPaymentProofImage,
+  validatePaymentProofFile,
+} from './imageCompression'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey =
@@ -9,7 +14,7 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
 
 export const BUS_MEDIA_BUCKET = 'bus-media'
 export const PAYMENT_PROOFS_BUCKET = 'payment-proofs'
-export const MAX_PAYMENT_PROOF_BYTES = 5 * 1024 * 1024 // 5MB
+export { MAX_PAYMENT_PROOF_BYTES }
 
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
@@ -63,30 +68,40 @@ export async function uploadToBusMedia(file, folder = 'buses') {
 }
 
 /**
- * Upload a payment screenshot to the private `payment-proofs` bucket at `${userId}/${Date.now()}.${ext}`.
+ * Compress (if not already compressed) and upload a payment screenshot to the private
+ * `payment-proofs` bucket at `${userId}/${Date.now()}.jpg`.
  * Returns the storage path (to be passed as `p_payment_proof_url` to `book_seat`).
  */
-export async function uploadPaymentProof(file, userId) {
-  if (!file) throw new Error('Please choose a payment screenshot to upload.')
-  if (!file.type || !file.type.startsWith('image/')) {
-    throw new Error('Payment proof must be an image file (PNG, JPG, WebP, etc.).')
-  }
-  if (file.size > MAX_PAYMENT_PROOF_BYTES) {
-    throw new Error('Screenshot must be 5MB or smaller.')
+export async function uploadPaymentProof(
+  file,
+  userId,
+  { alreadyCompressed = false, onStage } = {}
+) {
+  const validationError = validatePaymentProofFile(file)
+  if (validationError) {
+    throw new Error(validationError)
   }
   if (!userId) {
     throw new Error('You must be signed in to upload a payment screenshot.')
   }
 
-  const ext = extractFileExt(file)
+  let fileToUpload = file
+  if (!alreadyCompressed) {
+    onStage?.('compressing')
+    const result = await compressPaymentProofImage(file)
+    fileToUpload = result.file
+  }
+
+  onStage?.('uploading')
+  const ext = extractFileExt(fileToUpload) || 'jpg'
   const path = `${userId}/${Date.now()}.${ext}`
 
   const { error: uploadError } = await supabase.storage
     .from(PAYMENT_PROOFS_BUCKET)
-    .upload(path, file, {
+    .upload(path, fileToUpload, {
       cacheControl: '3600',
       upsert: false,
-      contentType: file.type,
+      contentType: fileToUpload.type || 'image/jpeg',
     })
 
   if (uploadError) {
