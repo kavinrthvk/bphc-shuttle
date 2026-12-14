@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Headset,
   ImagePlus,
+  Landmark,
   Loader2,
   Lock,
   ShieldCheck,
@@ -54,6 +57,9 @@ const UNDERTAKING_POINTS = [
   },
 ]
 
+const DEFAULT_CASH_INSTRUCTIONS =
+  'Pay exact cash to a shuttle coordinator on campus. Your ticket will be verified once cash is received.'
+
 function formatFileSize(bytes) {
   if (!bytes) return ''
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -72,12 +78,23 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     return list.length > 0 ? list : [route?.name || 'Destination']
   }, [route])
 
+  const paymentMethods = useMemo(() => {
+    const methods = [{ id: 'upi', label: 'UPI QR', icon: Smartphone }]
+    if (config?.enable_netbanking !== false) {
+      methods.push({ id: 'netbanking', label: 'Net Banking', icon: Landmark })
+    }
+    if (config?.enable_cash !== false) {
+      methods.push({ id: 'cash', label: 'Cash', icon: Banknote })
+    }
+    return methods
+  }, [config?.enable_netbanking, config?.enable_cash])
+
   const defaultName =
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     (user?.email ? user.email.split('@')[0] : '')
 
-  const [step, setStep] = useState(1) // 1 = details, 2 = terms + UPI screenshot, 3 = warm confirmation
+  const [step, setStep] = useState(1) // 1 = details, 2 = terms + payment, 3 = warm confirmation
   const [name, setName] = useState(defaultName)
   const [bitsId, setBitsId] = useState('')
   const [phone, setPhone] = useState('')
@@ -85,6 +102,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const [luggage, setLuggage] = useState('1 Suitcase')
   const [flightOrTrain, setFlightOrTrain] = useState('')
   const [undertakingAgreed, setUndertakingAgreed] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState('upi')
 
   const [proofFile, setProofFile] = useState(null)
   const [proofMeta, setProofMeta] = useState(null) // { originalSize, compressedSize, width, height }
@@ -93,7 +111,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStageLabel, setUploadStageLabel] = useState('')
   const [optionalNote, setOptionalNote] = useState('')
-  const [copiedUpi, setCopiedUpi] = useState(false)
+  const [copiedField, setCopiedField] = useState('') // '' | 'upi' | 'account' | 'ifsc'
   const [qrImgFailed, setQrImgFailed] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -106,7 +124,24 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
   if (!bus) return null
 
+  const activePaymentMethod = paymentMethods.some((m) => m.id === paymentMethod)
+    ? paymentMethod
+    : 'upi'
+  const isCash = activePaymentMethod === 'cash'
+  const isNetBanking = activePaymentMethod === 'netbanking'
+  const requiresScreenshot = !isCash
+
   const upiId = config?.upi_id?.trim() || 'bphcshuttle@upi'
+  const bankAccountName = config?.bank_account_name?.trim() || ''
+  const bankName = config?.bank_name?.trim() || ''
+  const bankAccountNumber = config?.bank_account_number?.trim() || ''
+  const bankIfsc = (config?.bank_ifsc || '').trim().toUpperCase()
+  const hasBankDetails = Boolean(
+    bankAccountName || bankName || bankAccountNumber || bankIfsc
+  )
+  const cashInstructions =
+    config?.cash_payment_instructions?.trim() || DEFAULT_CASH_INSTRUCTIONS
+
   const refundPolicy = getDisplayRefundPolicy(config?.refund_policy)
 
   const coordinator = {
@@ -151,12 +186,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     setStep(2)
   }
 
-  const handleCopyUpi = async () => {
-    if (!undertakingAgreed) return
-    const ok = await copyToClipboard(upiId)
+  const handleCopyText = async (field, value) => {
+    if (!undertakingAgreed || !value) return
+    const ok = await copyToClipboard(value)
     if (ok) {
-      setCopiedUpi(true)
-      setTimeout(() => setCopiedUpi(false), 2000)
+      setCopiedField(field)
+      setTimeout(() => {
+        setCopiedField((prev) => (prev === field ? '' : prev))
+      }, 2000)
     }
   }
 
@@ -221,44 +258,51 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       undertakingCheckboxRef.current?.focus()
       return
     }
-    if (compressing) {
+    if (requiresScreenshot && compressing) {
       return
     }
-    if (!proofFile) {
-      setError('Please upload your UPI payment screenshot to confirm your seat.')
+    if (requiresScreenshot && !proofFile) {
+      setError(
+        isNetBanking
+          ? 'Please upload your Net Banking confirmation screenshot to confirm your seat.'
+          : 'Please upload your UPI payment screenshot to confirm your seat.'
+      )
       return
     }
 
     setError('')
     setSubmitting(true)
-    setUploadStageLabel('Uploading screenshot...')
-    setUploadProgress(22)
+    setUploadStageLabel(isCash ? 'Confirming cash request...' : 'Uploading screenshot...')
+    setUploadProgress(isCash ? 40 : 22)
 
     const progressTimer = setInterval(() => {
       setUploadProgress((prev) => (prev < 68 ? prev + 9 : prev))
     }, 180)
 
     try {
-      const storagePath = await uploadPaymentProof(proofFile, user.id, {
-        alreadyCompressed: Boolean(proofMeta),
-        onStage: (stage) => {
-          if (stage === 'compressing') {
-            setUploadStageLabel('Optimizing screenshot...')
-            setUploadProgress(15)
-          } else if (stage === 'uploading') {
-            setUploadStageLabel('Uploading screenshot...')
-            setUploadProgress((prev) => Math.max(prev, 32))
-          }
-        },
-      })
+      let storagePath = null
+      if (requiresScreenshot) {
+        storagePath = await uploadPaymentProof(proofFile, user.id, {
+          alreadyCompressed: Boolean(proofMeta),
+          onStage: (stage) => {
+            if (stage === 'compressing') {
+              setUploadStageLabel('Optimizing screenshot...')
+              setUploadProgress(15)
+            } else if (stage === 'uploading') {
+              setUploadStageLabel('Uploading screenshot...')
+              setUploadProgress((prev) => Math.max(prev, 32))
+            }
+          },
+        })
+      }
 
       clearInterval(progressTimer)
-      setUploadStageLabel('Confirming your seat...')
+      setUploadStageLabel(isCash ? 'Saving cash booking...' : 'Confirming your seat...')
       setUploadProgress(84)
 
       const acceptedAt = new Date().toISOString()
 
-      const { data: bookedData, error: rpcError } = await supabase.rpc('book_seat', {
+      const rpcBaseParams = {
         p_bus_id: bus.id,
         p_name: name.trim(),
         p_bits_id: bitsId.trim().toUpperCase(),
@@ -268,13 +312,30 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
         p_flight_or_train: flightOrTrain.trim() || null,
         p_utr: optionalNote.trim() || '',
         p_payment_proof_url: storagePath,
-      })
+      }
+
+      let { data: bookedData, error: rpcError } = await supabase.rpc('book_seat', rpcBaseParams)
+
+      if (
+        rpcError &&
+        (rpcError.code === 'PGRST202' ||
+          /payment_method|payment.?proof|screenshot/i.test(rpcError.message || ''))
+      ) {
+        const retry = await supabase.rpc('book_seat', {
+          ...rpcBaseParams,
+          p_payment_method: activePaymentMethod,
+        })
+        if (!retry.error) {
+          bookedData = retry.data
+          rpcError = null
+        }
+      }
 
       if (rpcError) {
         throw rpcError
       }
 
-      // Persist undertaking acceptance timestamp on the created shuttle_bookings row
+      // Persist payment_method + undertaking_accepted_at on the created shuttle_bookings row
       const bookingRow = Array.isArray(bookedData) ? bookedData[0] : bookedData
       const bookedId =
         typeof bookedData === 'string'
@@ -285,30 +346,47 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           ? bookingRow.pass_code
           : null
 
+      const bookingPatch = {
+        undertaking_accepted_at: acceptedAt,
+        payment_method: activePaymentMethod,
+      }
+      if (isCash) {
+        bookingPatch.payment_proof_url = null
+      }
+
       try {
         if (bookedId) {
           const { error: updErr } = await supabase
             .from('shuttle_bookings')
-            .update({ undertaking_accepted_at: acceptedAt })
+            .update(bookingPatch)
             .eq('id', bookedId)
-          if (updErr) console.warn('Could not save undertaking_accepted_at:', updErr)
+          if (updErr) console.warn('Could not save booking metadata:', updErr)
         } else if (bookedPassCode) {
           const { error: updErr } = await supabase
             .from('shuttle_bookings')
-            .update({ undertaking_accepted_at: acceptedAt })
+            .update(bookingPatch)
             .eq('pass_code', bookedPassCode)
-          if (updErr) console.warn('Could not save undertaking_accepted_at:', updErr)
+          if (updErr) console.warn('Could not save booking metadata:', updErr)
         } else if (user?.id) {
-          const { error: updErr } = await supabase
+          const { data: latestRow } = await supabase
             .from('shuttle_bookings')
-            .update({ undertaking_accepted_at: acceptedAt })
+            .select('id')
             .eq('user_id', user.id)
             .eq('bus_id', bus.id)
-            .eq('payment_proof_url', storagePath)
-          if (updErr) console.warn('Could not save undertaking_accepted_at:', updErr)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+
+          if (latestRow?.id) {
+            const { error: updErr } = await supabase
+              .from('shuttle_bookings')
+              .update(bookingPatch)
+              .eq('id', latestRow.id)
+            if (updErr) console.warn('Could not save booking metadata:', updErr)
+          }
         }
       } catch (updErr) {
-        console.warn('Could not save undertaking_accepted_at:', updErr)
+        console.warn('Could not save booking metadata:', updErr)
       }
 
       setUploadProgress(100)
@@ -360,8 +438,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   {step === 1
                     ? 'Passenger Details'
                     : step === 2
-                      ? 'Terms & UPI Payment'
-                      : 'Verification Queued'}
+                      ? 'Terms & Payment'
+                      : isCash
+                        ? 'Cash Request Saved'
+                        : 'Verification Queued'}
                 </span>
               </div>
               <h2
@@ -404,7 +484,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
               <div>
                 <h3 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                  Your seat is reserved!
+                  {isCash ? 'Cash request received!' : 'Your seat is reserved!'}
                 </h3>
                 <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-1">
                   {name.trim()} · {bitsId.trim().toUpperCase()} · {dropStop}
@@ -421,7 +501,9 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 />
                 <div className="min-w-0">
                   <p className="text-[13.5px] leading-relaxed text-[#141413] dark:text-[#F4F2EC] font-medium">
-                    &ldquo;Seat locked — we&apos;ll verify your payment screenshot shortly and unlock your bus WhatsApp group.&rdquo;
+                    {isCash
+                      ? `“Seat reserved — pay ${formatFare(bus.fare)} in cash to a campus coordinator so we can verify your ticket and unlock your bus WhatsApp group.”`
+                      : '“Seat locked — we’ll verify your payment screenshot shortly and unlock your bus WhatsApp group.”'}
                   </p>
                   <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] mt-1.5">
                     — {coordinator.name}, Gate Coordinator
@@ -658,7 +740,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         <Lock className="w-4 h-4" />
                       </span>
                       <p className="text-[12.5px] font-semibold leading-snug text-[#141413] dark:text-[#F4F2EC]">
-                        Agree to terms above to unlock UPI payment
+                        Agree to terms above to unlock payment
                       </p>
                     </div>
                   </div>
@@ -672,199 +754,422 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       : 'blur-[5px] opacity-55 pointer-events-none select-none'
                   }`}
                 >
-                  {/* Dynamic UPI QR + Copyable UPI ID */}
-                  <div className="rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white dark:bg-[#1B1B19] p-4 flex flex-col items-center text-center">
-                    <p className="text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-3">
-                      Scan with GPay, PhonePe, Paytm, or any UPI app
-                    </p>
+                  {/* 3-Tab Payment Method Segmented Selector */}
+                  {paymentMethods.length > 1 && (
+                    <div
+                      role="tablist"
+                      aria-label="Payment method"
+                      className={`bg-[#ECEAE3] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-1 rounded-xl grid gap-1 ${
+                        paymentMethods.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                      }`}
+                    >
+                      {paymentMethods.map((method) => {
+                        const Icon = method.icon
+                        const active = activePaymentMethod === method.id
+                        return (
+                          <button
+                            key={method.id}
+                            id={`payment-tab-${method.id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            disabled={!undertakingAgreed || submitting}
+                            tabIndex={undertakingAgreed ? 0 : -1}
+                            onClick={() => {
+                              setPaymentMethod(method.id)
+                              setError('')
+                            }}
+                            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-[12px] font-semibold transition cursor-pointer disabled:opacity-60 ${
+                              active
+                                ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
+                                : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{method.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
 
-                    {/* CRITICAL: Always crisp white padded square even in Dark Mode */}
-                    <div className="bg-white p-2.5 rounded-xl border border-[#E4E2DA] shadow-xs">
-                      {useUploadedQr ? (
-                        <img
-                          src={config.qr_url}
-                          alt="BPHC Shuttle UPI QR Code"
-                          onError={() => setQrImgFailed(true)}
-                          className="w-44 h-44 object-contain rounded-lg bg-white"
-                        />
+                  {/* TAB 1: UPI QR */}
+                  {activePaymentMethod === 'upi' && (
+                    <div className="rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white dark:bg-[#1B1B19] p-4 flex flex-col items-center text-center">
+                      <p className="text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-3">
+                        Scan with GPay, PhonePe, Paytm, or any UPI app
+                      </p>
+
+                      {/* CRITICAL: Always crisp white padded square even in Dark Mode */}
+                      <div className="bg-white p-2.5 rounded-xl border border-[#E4E2DA] shadow-xs">
+                        {useUploadedQr ? (
+                          <img
+                            src={config.qr_url}
+                            alt="BPHC Shuttle UPI QR Code"
+                            onError={() => setQrImgFailed(true)}
+                            className="w-44 h-44 object-contain rounded-lg bg-white"
+                          />
+                        ) : (
+                          <QrCodeCanvas
+                            value={upiDeepLink}
+                            size={172}
+                            alt="Dynamic UPI Payment QR"
+                          />
+                        )}
+                      </div>
+
+                      <div className="mt-3.5 w-full flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
+                        <div className="text-left min-w-0">
+                          <p className="text-[10.5px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                            UPI ID
+                          </p>
+                          <p className="font-mono-tabular text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] truncate">
+                            {upiId}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!undertakingAgreed}
+                          tabIndex={undertakingAgreed ? 0 : -1}
+                          onClick={() => handleCopyText('upi', upiId)}
+                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                        >
+                          {copiedField === 'upi' ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                              <span className="text-[#0F6E4A] dark:text-[#10B981]">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <a
+                        href={undertakingAgreed ? upiDeepLink : undefined}
+                        tabIndex={undertakingAgreed ? 0 : -1}
+                        aria-disabled={!undertakingAgreed}
+                        className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[13.5px] py-2.5 px-4 transition"
+                      >
+                        <Smartphone className="w-4 h-4" />
+                        <span>Open UPI App to Pay {formatFare(bus.fare)}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  )}
+
+                  {/* TAB 2: NET BANKING */}
+                  {activePaymentMethod === 'netbanking' && (
+                    <div className="rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white dark:bg-[#1B1B19] p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EFECE4] dark:border-[#2A2926]">
+                        <div>
+                          <p className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#0F6E4A] dark:text-[#10B981]">
+                            IMPS / NEFT / Bank Transfer
+                          </p>
+                          <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+                            Transfer exact fare and upload screenshot below
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono-tabular text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                          {formatFare(bus.fare)}
+                        </span>
+                      </div>
+
+                      {!hasBankDetails ? (
+                        <div className="rounded-xl bg-[#FAF9F5] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] p-3 text-[12.5px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
+                          Bank details haven&apos;t been published yet. Please use UPI QR or contact a
+                          coordinator on{' '}
+                          <Link
+                            to="/support"
+                            onClick={onClose}
+                            className="font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline"
+                          >
+                            Support
+                          </Link>
+                          .
+                        </div>
                       ) : (
-                        <QrCodeCanvas
-                          value={upiDeepLink}
-                          size={172}
-                          alt="Dynamic UPI Payment QR"
-                        />
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
+                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                                Account Name
+                              </p>
+                              <p className="text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] mt-0.5">
+                                {bankAccountName || '—'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
+                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                                Bank Name
+                              </p>
+                              <p className="text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] mt-0.5">
+                                {bankName || '—'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                                Account Number
+                              </p>
+                              <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
+                                {bankAccountNumber || '—'}
+                              </p>
+                            </div>
+                            {bankAccountNumber && (
+                              <button
+                                type="button"
+                                disabled={!undertakingAgreed}
+                                tabIndex={undertakingAgreed ? 0 : -1}
+                                onClick={() => handleCopyText('account', bankAccountNumber)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                              >
+                                {copiedField === 'account' ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                                    <span className="text-[#0F6E4A] dark:text-[#10B981]">
+                                      Copied
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                                IFSC Code
+                              </p>
+                              <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
+                                {bankIfsc || '—'}
+                              </p>
+                            </div>
+                            {bankIfsc && (
+                              <button
+                                type="button"
+                                disabled={!undertakingAgreed}
+                                tabIndex={undertakingAgreed ? 0 : -1}
+                                onClick={() => handleCopyText('ifsc', bankIfsc)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                              >
+                                {copiedField === 'ifsc' ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                                    <span className="text-[#0F6E4A] dark:text-[#10B981]">
+                                      Copied
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
+                  )}
 
-                    <div className="mt-3.5 w-full flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
-                      <div className="text-left min-w-0">
-                        <p className="text-[10.5px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
-                          UPI ID
-                        </p>
-                        <p className="font-mono-tabular text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] truncate">
-                          {upiId}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!undertakingAgreed}
-                        tabIndex={undertakingAgreed ? 0 : -1}
-                        onClick={handleCopyUpi}
-                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
-                      >
-                        {copiedUpi ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
-                            <span className="text-[#0F6E4A] dark:text-[#10B981]">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <a
-                      href={undertakingAgreed ? upiDeepLink : undefined}
-                      tabIndex={undertakingAgreed ? 0 : -1}
-                      aria-disabled={!undertakingAgreed}
-                      className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[13.5px] py-2.5 px-4 transition"
-                    >
-                      <Smartphone className="w-4 h-4" />
-                      <span>Open UPI App to Pay {formatFare(bus.fare)}</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-
-                  {/* Required Payment Screenshot Upload */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-[12.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                        Upload Payment Screenshot{' '}
-                        <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
-                      </label>
-                      <span className="font-mono-tabular text-[11px] text-[#78756C] dark:text-[#9C9990]">
-                        Image · Max 15MB
-                      </span>
-                    </div>
-
-                    <input
-                      ref={fileInputRef}
-                      id="input-payment-screenshot"
-                      type="file"
-                      accept="image/*"
-                      disabled={!undertakingAgreed || submitting}
-                      tabIndex={undertakingAgreed ? 0 : -1}
-                      onChange={handlePickScreenshot}
-                      className="hidden"
-                    />
-
-                    {compressing ? (
-                      <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/40 dark:bg-[#10B981]/10 px-4 py-5 space-y-2.5">
-                        <div className="flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
-                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                          <span>Optimizing screenshot for upload...</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
-                          <div className="h-full w-2/3 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
-                        </div>
-                      </div>
-                    ) : proofFile && proofPreviewUrl ? (
-                      <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/45 dark:bg-[#10B981]/10 p-3 space-y-2.5">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={proofPreviewUrl}
-                            alt="Payment screenshot preview"
-                            className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
-                              <Check className="w-3.5 h-3.5" />
-                              <span>Screenshot attached</span>
-                            </div>
-                            <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
-                              {proofFile.name}
-                            </p>
-                            <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
-                              {proofMeta && proofMeta.originalSize > proofMeta.compressedSize
-                                ? `${formatFileSize(proofMeta.originalSize)} → ${formatFileSize(proofFile.size)}`
-                                : formatFileSize(proofFile.size)}
-                            </p>
-                            <div className="mt-2 flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={!undertakingAgreed || submitting}
-                                tabIndex={undertakingAgreed ? 0 : -1}
-                                onClick={() => fileInputRef.current?.click()}
-                                className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer disabled:opacity-50"
-                              >
-                                Change
-                              </button>
-                              <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
-                              <button
-                                type="button"
-                                disabled={!undertakingAgreed || submitting}
-                                tabIndex={undertakingAgreed ? 0 : -1}
-                                onClick={handleClearScreenshot}
-                                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Remove</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {submitting && (
-                          <div className="pt-2 border-t border-[#CBE7D7] dark:border-[#10B981]/25 space-y-1.5">
-                            <div className="flex items-center justify-between text-[11.5px] font-medium text-[#0F6E4A] dark:text-[#10B981]">
-                              <span>{uploadStageLabel || 'Uploading screenshot...'}</span>
-                              <span className="font-mono-tabular font-semibold">
-                                {uploadProgress}%
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#0F6E4A] dark:bg-[#10B981] transition-all duration-300 ease-out"
-                                style={{ width: `${Math.min(100, Math.max(8, uploadProgress))}%` }}
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!undertakingAgreed}
-                        tabIndex={undertakingAgreed ? 0 : -1}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] dark:border-[#2E2D2A] hover:border-[#0F6E4A] dark:hover:border-[#10B981] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#F3F8F5] dark:hover:bg-[#10B981]/10 px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition cursor-pointer"
-                      >
-                        <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#0F6E4A] dark:text-[#10B981] flex items-center justify-center shadow-xs">
-                          <ImagePlus className="w-5 h-5" />
-                        </div>
+                  {/* TAB 3: CASH */}
+                  {activePaymentMethod === 'cash' && (
+                    <div className="rounded-2xl border border-[#F5C26B] dark:border-[#F59E0B]/40 bg-[#FEF3E2]/55 dark:bg-[#F59E0B]/10 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F5D399] dark:border-[#F59E0B]/25">
                         <div>
-                          <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                            Tap to Upload Payment Screenshot
+                          <p className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#B45309] dark:text-[#F59E0B]">
+                            Campus Cash Payment
                           </p>
-                          <p className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-0.5">
-                            Screenshot of your GPay / PhonePe / Paytm receipt (max 15MB)
+                          <p className="text-[12px] text-[#78756C] dark:text-[#C5C2B8] mt-0.5">
+                            No screenshot required
                           </p>
                         </div>
-                      </button>
-                    )}
+                        <span className="shrink-0 font-mono-tabular text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                          {formatFare(bus.fare)}
+                        </span>
+                      </div>
 
-                    <p className="text-[11.5px] text-[#78756C] dark:text-[#9C9990] mt-1.5">
-                      Stored privately—auto-optimized so UTR numbers stay crisp and fast to verify.
-                    </p>
-                  </div>
+                      <p className="text-[13px] leading-relaxed text-[#141413] dark:text-[#F4F2EC]">
+                        {cashInstructions}
+                      </p>
 
-                  {/* Optional UTR / Note */}
+                      <Link
+                        to="/support"
+                        onClick={onClose}
+                        tabIndex={undertakingAgreed ? 0 : -1}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white dark:bg-[#171716] hover:bg-[#FAF9F5] dark:hover:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13px] py-2.5 px-4 transition"
+                      >
+                        <Headset className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+                        <span>Contact a Coordinator on Support</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+
+                      {submitting && (
+                        <div className="pt-2 border-t border-[#F5D399] dark:border-[#F59E0B]/25 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11.5px] font-medium text-[#B45309] dark:text-[#F59E0B]">
+                            <span>{uploadStageLabel || 'Saving cash request...'}</span>
+                            <span className="font-mono-tabular font-semibold">
+                              {uploadProgress}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#F5DFC0] dark:bg-[#232220] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#D97706] dark:bg-[#F59E0B] transition-all duration-300 ease-out"
+                              style={{ width: `${Math.min(100, Math.max(12, uploadProgress))}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Required Payment Screenshot Upload (UPI QR & Net Banking only) */}
+                  {requiresScreenshot && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[12.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                          {isNetBanking
+                            ? 'Upload Payment Confirmation Screenshot'
+                            : 'Upload Payment Screenshot'}{' '}
+                          <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
+                        </label>
+                        <span className="font-mono-tabular text-[11px] text-[#78756C] dark:text-[#9C9990]">
+                          Image · Max 15MB
+                        </span>
+                      </div>
+
+                      <input
+                        ref={fileInputRef}
+                        id="input-payment-screenshot"
+                        type="file"
+                        accept="image/*"
+                        disabled={!undertakingAgreed || submitting}
+                        tabIndex={undertakingAgreed ? 0 : -1}
+                        onChange={handlePickScreenshot}
+                        className="hidden"
+                      />
+
+                      {compressing ? (
+                        <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/40 dark:bg-[#10B981]/10 px-4 py-5 space-y-2.5">
+                          <div className="flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                            <span>Optimizing screenshot for upload...</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
+                            <div className="h-full w-2/3 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
+                          </div>
+                        </div>
+                      ) : proofFile && proofPreviewUrl ? (
+                        <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/45 dark:bg-[#10B981]/10 p-3 space-y-2.5">
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={proofPreviewUrl}
+                              alt="Payment screenshot preview"
+                              className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Screenshot attached</span>
+                              </div>
+                              <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
+                                {proofFile.name}
+                              </p>
+                              <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
+                                {proofMeta && proofMeta.originalSize > proofMeta.compressedSize
+                                  ? `${formatFileSize(proofMeta.originalSize)} → ${formatFileSize(proofFile.size)}`
+                                  : formatFileSize(proofFile.size)}
+                              </p>
+                              <div className="mt-2 flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={!undertakingAgreed || submitting}
+                                  tabIndex={undertakingAgreed ? 0 : -1}
+                                  onClick={() => fileInputRef.current?.click()}
+                                  className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer disabled:opacity-50"
+                                >
+                                  Change
+                                </button>
+                                <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
+                                <button
+                                  type="button"
+                                  disabled={!undertakingAgreed || submitting}
+                                  tabIndex={undertakingAgreed ? 0 : -1}
+                                  onClick={handleClearScreenshot}
+                                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {submitting && (
+                            <div className="pt-2 border-t border-[#CBE7D7] dark:border-[#10B981]/25 space-y-1.5">
+                              <div className="flex items-center justify-between text-[11.5px] font-medium text-[#0F6E4A] dark:text-[#10B981]">
+                                <span>{uploadStageLabel || 'Uploading screenshot...'}</span>
+                                <span className="font-mono-tabular font-semibold">
+                                  {uploadProgress}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#0F6E4A] dark:bg-[#10B981] transition-all duration-300 ease-out"
+                                  style={{ width: `${Math.min(100, Math.max(8, uploadProgress))}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!undertakingAgreed}
+                          tabIndex={undertakingAgreed ? 0 : -1}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] dark:border-[#2E2D2A] hover:border-[#0F6E4A] dark:hover:border-[#10B981] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#F3F8F5] dark:hover:bg-[#10B981]/10 px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition cursor-pointer"
+                        >
+                          <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#0F6E4A] dark:text-[#10B981] flex items-center justify-center shadow-xs">
+                            <ImagePlus className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                              {isNetBanking
+                                ? 'Tap to Upload Transfer Receipt'
+                                : 'Tap to Upload Payment Screenshot'}
+                            </p>
+                            <p className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-0.5">
+                              {isNetBanking
+                                ? 'Screenshot of your IMPS / NEFT bank confirmation (max 15MB)'
+                                : 'Screenshot of your GPay / PhonePe / Paytm receipt (max 15MB)'}
+                            </p>
+                          </div>
+                        </button>
+                      )}
+
+                      <p className="text-[11.5px] text-[#78756C] dark:text-[#9C9990] mt-1.5">
+                        Stored privately—auto-optimized so UTR numbers stay crisp and fast to verify.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Optional Reference / Note */}
                   <div>
                     <label className="block text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
-                      UTR / Note{' '}
+                      {isCash ? 'Note for Coordinator' : isNetBanking ? 'Reference / UTR' : 'UTR / Note'}{' '}
                       <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
                     </label>
                     <input
@@ -875,7 +1180,13 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       tabIndex={undertakingAgreed ? 0 : -1}
                       value={optionalNote}
                       onChange={(e) => setOptionalNote(e.target.value)}
-                      placeholder="Optional UPI ref or note"
+                      placeholder={
+                        isCash
+                          ? 'Optional bhavan / meetup note'
+                          : isNetBanking
+                            ? 'Optional IMPS / NEFT reference number'
+                            : 'Optional UPI ref or note'
+                      }
                       className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] focus:bg-white dark:focus:bg-[#141413] px-3 py-2 font-mono-tabular text-[13px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                     />
                   </div>
@@ -902,7 +1213,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   form="booking-step1-form"
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
                 >
-                  <span>Continue to UPI</span>
+                  <span>Continue to Payment</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </>
@@ -923,10 +1234,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 <button
                   type="submit"
                   form="booking-step2-form"
-                  disabled={submitting || compressing || !undertakingAgreed || !proofFile}
+                  disabled={
+                    submitting ||
+                    !undertakingAgreed ||
+                    (requiresScreenshot && (compressing || !proofFile))
+                  }
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
                 >
-                  {compressing ? (
+                  {requiresScreenshot && compressing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>Optimizing...</span>
@@ -934,12 +1249,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   ) : submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{uploadStageLabel || 'Uploading & Booking...'}</span>
+                      <span>
+                        {uploadStageLabel || (isCash ? 'Confirming...' : 'Uploading & Booking...')}
+                      </span>
                     </>
                   ) : (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Confirm Booking</span>
+                      <span>{isCash ? 'Confirm Cash Request' : 'Confirm Booking'}</span>
                     </>
                   )}
                 </button>

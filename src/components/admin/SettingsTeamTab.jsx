@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  Banknote,
   Eye,
   Headset,
   ImagePlus,
+  Landmark,
   Loader2,
   Plus,
   Save,
@@ -91,7 +93,7 @@ export default function SettingsTeamTab({
   const navigate = useNavigate()
   const isOwner = adminRole === 'owner'
 
-  // Splash Intro & Group Charter state (visible to owner & ops)
+  // Splash Intro, Group Charter & Net Banking/Cash state (visible to owner & ops)
   const [splashMode, setSplashMode] = useState(() =>
     normalizeSplashModeValue(config?.splash_mode)
   )
@@ -100,6 +102,22 @@ export default function SettingsTeamTab({
     String(Math.max(1, Number(config?.min_group_size) || 12))
   )
   const [savingMinGroup, setSavingMinGroup] = useState(false)
+
+  const [enableNetbanking, setEnableNetbanking] = useState(
+    () => config?.enable_netbanking !== false
+  )
+  const [bankAccountName, setBankAccountName] = useState(config?.bank_account_name || '')
+  const [bankName, setBankName] = useState(config?.bank_name || '')
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    config?.bank_account_number || ''
+  )
+  const [bankIfsc, setBankIfsc] = useState((config?.bank_ifsc || '').toUpperCase())
+  const [enableCash, setEnableCash] = useState(() => config?.enable_cash !== false)
+  const [cashInstructions, setCashInstructions] = useState(
+    config?.cash_payment_instructions ||
+      'Pay exact cash to a shuttle coordinator on campus. Your ticket will be verified once cash is received.'
+  )
+  const [savingPaymentMethods, setSavingPaymentMethods] = useState(false)
 
   // Config state
   const [upiId, setUpiId] = useState(config?.upi_id || '')
@@ -141,6 +159,16 @@ export default function SettingsTeamTab({
     if (!config) return
     setSplashMode(normalizeSplashModeValue(config.splash_mode))
     setMinGroupSize(String(Math.max(1, Number(config.min_group_size) || 12)))
+    setEnableNetbanking(config.enable_netbanking !== false)
+    setBankAccountName(config.bank_account_name || '')
+    setBankName(config.bank_name || '')
+    setBankAccountNumber(config.bank_account_number || '')
+    setBankIfsc((config.bank_ifsc || '').toUpperCase())
+    setEnableCash(config.enable_cash !== false)
+    setCashInstructions(
+      config.cash_payment_instructions ||
+        'Pay exact cash to a shuttle coordinator on campus. Your ticket will be verified once cash is received.'
+    )
     setUpiId(config.upi_id || '')
     setQrUrl(config.qr_url || '')
     setWaitlistWhatsappUrl(config.waitlist_whatsapp_url || '')
@@ -213,6 +241,35 @@ export default function SettingsTeamTab({
     }
   }
 
+  const handleSavePaymentMethods = async (e) => {
+    e.preventDefault()
+    setSavingPaymentMethods(true)
+    try {
+      const cleanIfsc = bankIfsc.trim().toUpperCase()
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          enable_netbanking: Boolean(enableNetbanking),
+          bank_account_name: bankAccountName.trim() || null,
+          bank_name: bankName.trim() || null,
+          bank_account_number: bankAccountNumber.trim() || null,
+          bank_ifsc: cleanIfsc || null,
+          enable_cash: Boolean(enableCash),
+          cash_payment_instructions: cashInstructions.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+      if (error) throw error
+      setBankIfsc(cleanIfsc)
+      onToast('Net Banking & Cash settings saved')
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not save Net Banking & Cash settings', 'error')
+    } finally {
+      setSavingPaymentMethods(false)
+    }
+  }
+
   const handleQrUpload = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -234,17 +291,19 @@ export default function SettingsTeamTab({
     setSavingConfig(true)
     try {
       const parsedMinGroup = Math.max(1, Math.round(Number(minGroupSize) || 12))
-      const { error } = await supabase.from('shuttle_config').upsert({
-        id: 1,
-        upi_id: upiId.trim(),
-        qr_url: qrUrl.trim(),
-        waitlist_whatsapp_url: waitlistWhatsappUrl.trim(),
-        support_whatsapp: supportWhatsapp.trim(),
-        refund_policy: refundPolicy.trim(),
-        splash_mode: splashMode,
-        min_group_size: parsedMinGroup,
-        updated_at: new Date().toISOString(),
-      })
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          upi_id: upiId.trim(),
+          qr_url: qrUrl.trim(),
+          waitlist_whatsapp_url: waitlistWhatsappUrl.trim(),
+          support_whatsapp: supportWhatsapp.trim(),
+          refund_policy: refundPolicy.trim(),
+          splash_mode: splashMode,
+          min_group_size: parsedMinGroup,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
       if (error) throw error
       onToast('Shuttle settings saved')
       await onReload()
@@ -527,6 +586,175 @@ export default function SettingsTeamTab({
             )}
             <span>Save Minimum</span>
           </button>
+        </form>
+      </section>
+
+      {/* 0c. Net Banking & Cash Payment Options (Visible to Owner & Ops) */}
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
+          <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+            <Landmark className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+            <span>Net Banking &amp; Cash</span>
+          </h3>
+          <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+            Toggle Net Banking and Cash payment tabs in the booking modal and edit live transfer details.
+          </p>
+        </div>
+
+        <form onSubmit={handleSavePaymentMethods} className="p-4 space-y-5">
+          {/* Net Banking Toggle + Bank Details */}
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF9F5] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] px-3.5 py-3">
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                  Enable Net Banking
+                </p>
+                <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+                  Shows the Net Banking tab alongside UPI QR with bank transfer details &amp; receipt upload.
+                </p>
+              </div>
+              <button
+                id="toggle-enable-netbanking"
+                type="button"
+                role="switch"
+                aria-checked={enableNetbanking}
+                onClick={() => setEnableNetbanking((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                  enableNetbanking
+                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                    : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4.5 w-4.5 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                    enableNetbanking ? 'translate-x-5.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="input-bank-account-name" className={labelCls}>
+                  Account Holder Name
+                </label>
+                <input
+                  id="input-bank-account-name"
+                  type="text"
+                  value={bankAccountName}
+                  onChange={(e) => setBankAccountName(e.target.value)}
+                  placeholder="Aaryan Iyer"
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="input-bank-name" className={labelCls}>
+                  Bank Name
+                </label>
+                <input
+                  id="input-bank-name"
+                  type="text"
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="State Bank of India"
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="input-bank-account-number" className={labelCls}>
+                  Account Number
+                </label>
+                <input
+                  id="input-bank-account-number"
+                  type="text"
+                  inputMode="numeric"
+                  value={bankAccountNumber}
+                  onChange={(e) => setBankAccountNumber(e.target.value.replace(/\s+/g, ''))}
+                  placeholder="123456789012"
+                  className={`${inputCls} font-mono-tabular`}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="input-bank-ifsc" className={labelCls}>
+                  IFSC Code
+                </label>
+                <input
+                  id="input-bank-ifsc"
+                  type="text"
+                  maxLength={15}
+                  value={bankIfsc}
+                  onChange={(e) => setBankIfsc(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                  placeholder="SBIN0021093"
+                  className={`${inputCls} font-mono-tabular uppercase`}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Cash Toggle + Instructions */}
+          <div className="pt-4 border-t border-[#EFECE4] dark:border-[#2A2926] space-y-3.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF9F5] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] px-3.5 py-3">
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+                  <Banknote className="w-4 h-4 text-[#D97706] dark:text-[#F59E0B]" />
+                  <span>Enable Cash Payments</span>
+                </p>
+                <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+                  Allows students to reserve a pending cash request without uploading a screenshot.
+                </p>
+              </div>
+              <button
+                id="toggle-enable-cash"
+                type="button"
+                role="switch"
+                aria-checked={enableCash}
+                onClick={() => setEnableCash((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                  enableCash
+                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                    : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4.5 w-4.5 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                    enableCash ? 'translate-x-5.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="input-cash-instructions" className={labelCls}>
+                Cash Instructions
+              </label>
+              <textarea
+                id="input-cash-instructions"
+                rows={3}
+                value={cashInstructions}
+                onChange={(e) => setCashInstructions(e.target.value)}
+                placeholder="Pay exact cash to a shuttle coordinator on campus. Your ticket will be verified once cash is received."
+                className={`${inputCls} leading-relaxed`}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingPaymentMethods}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13.5px] px-5 py-2.5 transition cursor-pointer"
+            >
+              {savingPaymentMethods ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>Save Net Banking &amp; Cash</span>
+            </button>
+          </div>
         </form>
       </section>
 

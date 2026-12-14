@@ -108,7 +108,13 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
           <tr>
             <td style="padding:22px 26px;">
               <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#141413;">
-                Hi <strong>${escapeHtml(booking.name)}</strong>, your UPI payment has been verified and your seat is confirmed.
+                Hi <strong>${escapeHtml(booking.name)}</strong>, your ${
+                  String(booking.payment_method || '').toLowerCase() === 'cash'
+                    ? 'cash payment'
+                    : String(booking.payment_method || '').toLowerCase() === 'netbanking'
+                      ? 'Net Banking payment'
+                      : 'payment'
+                } has been verified and your seat is confirmed.
               </p>
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #EAE8E0;border-radius:12px;border-collapse:separate;background-color:#FAF9F5;">

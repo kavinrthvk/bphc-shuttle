@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Banknote,
   Check,
   ChevronDown,
   Clock,
@@ -30,6 +31,32 @@ import {
 import PersonAvatar from '../PersonAvatar'
 
 const VERIFIER_STORAGE_KEY = 'bphc_shuttle_verifier_name'
+
+function getPaymentMethodMeta(rawMethod) {
+  const m = String(rawMethod || 'upi').trim().toLowerCase()
+  if (m === 'cash') {
+    return {
+      key: 'cash',
+      label: 'CASH',
+      badgeClass:
+        'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45',
+    }
+  }
+  if (m === 'netbanking' || m === 'net_banking' || m === 'net banking') {
+    return {
+      key: 'netbanking',
+      label: 'NET BANKING',
+      badgeClass:
+        'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40',
+    }
+  }
+  return {
+    key: 'upi',
+    label: 'UPI',
+    badgeClass:
+      'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
+  }
+}
 
 export default function UtrQueueTab({
   bookings,
@@ -692,7 +719,7 @@ export default function UtrQueueTab({
       <div className="flex items-center justify-between gap-2 px-0.5">
         <h2 className="text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
           {statusFilter === 'pending'
-            ? 'Pending UPI Verification'
+            ? 'Pending Payment Verification'
             : statusFilter === 'waitlisted'
               ? 'Waitlisted Bookings'
               : 'Verification Queue by Bus'}
@@ -810,6 +837,9 @@ export default function UtrQueueTab({
                     {items.map((bk) => {
                       const st = String(bk.status || 'pending').toLowerCase()
                       const isBusy = busyId === bk.id
+                      const methodMeta = getPaymentMethodMeta(bk.payment_method)
+                      const isCashBooking = methodMeta.key === 'cash'
+                      const fareDisplay = formatFare(bk.fare_paid ?? bus?.fare)
                       const proofPath = bk.payment_proof_url
                       const proofSignedUrl = proofPath ? signedUrls[proofPath] : ''
 
@@ -825,6 +855,11 @@ export default function UtrQueueTab({
                                 <span className="font-mono-tabular text-[13px] font-medium text-[#5C5A52] dark:text-[#B8B5AC]">
                                   {bk.bits_id}
                                 </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10px] font-bold uppercase tracking-wide border ${methodMeta.badgeClass}`}
+                                >
+                                  {methodMeta.label}
+                                </span>
                                 {bk.is_manual && (
                                   <span className="font-mono-tabular text-[10px] font-bold uppercase bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] px-1.5 py-0.5 rounded">
                                     Manual
@@ -834,7 +869,7 @@ export default function UtrQueueTab({
 
                               <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860] dark:text-[#9C9990]">
                                 <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                                  {formatFare(bk.fare_paid ?? bus?.fare)}
+                                  {fareDisplay}
                                 </span>
                                 <span>·</span>
                                 <span className="font-mono-tabular">
@@ -914,9 +949,24 @@ export default function UtrQueueTab({
                             </div>
                           </div>
 
-                          {/* Action Pills + Payment Screenshot Thumbnail/Button */}
+                          {/* Action Pills + Payment Screenshot Thumbnail / Cash Notice */}
                           <div className="flex flex-wrap items-center gap-2 pt-1">
-                            {proofPath && (
+                            {isCashBooking ? (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border font-semibold text-[12px] px-3 py-1 ${
+                                  st === 'verified' || st === 'confirmed'
+                                    ? 'border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981]'
+                                    : 'border-[#F5C26B] dark:border-[#F59E0B]/45 bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#92400E] dark:text-[#FBBF24]'
+                                }`}
+                              >
+                                <Banknote className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {st === 'verified' || st === 'confirmed'
+                                    ? `Cash collected (${fareDisplay})`
+                                    : `Cash — collect ${fareDisplay} before approving`}
+                                </span>
+                              </span>
+                            ) : proofPath ? (
                               <button
                                 type="button"
                                 onClick={() => handleOpenProof(bk, bus, route)}
@@ -935,7 +985,7 @@ export default function UtrQueueTab({
                                 )}
                                 <span>View Screenshot</span>
                               </button>
-                            )}
+                            ) : null}
 
                             {st !== 'verified' && (
                               <button
@@ -1222,6 +1272,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
   )
   const [farePaid, setFarePaid] = useState(selectedBus?.fare ?? 380)
   const [status, setStatus] = useState('verified')
+  const [paymentMethod, setPaymentMethod] = useState('cash')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -1268,6 +1319,8 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
         seat_number: nextSeat,
         pass_code: generatePassCode(),
         status,
+        payment_method: paymentMethod,
+        payment_proof_url: null,
         verified_by_name: status === 'verified' ? verifier?.name || null : null,
         verified_by_avatar: status === 'verified' ? verifier?.avatar || null : null,
         boarded: false,
@@ -1423,7 +1476,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
               <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
                 Fare (₹)
@@ -1434,6 +1487,20 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
                 onChange={(e) => setFarePaid(e.target.value)}
                 className={`${inputCls} font-mono-tabular`}
               />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                Method
+              </label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className={inputCls}
+              >
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="netbanking">Net Banking</option>
+              </select>
             </div>
             <div>
               <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
