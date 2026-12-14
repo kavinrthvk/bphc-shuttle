@@ -68,13 +68,16 @@ function buildSupportWhatsAppUrl(config, siteOrigin, customText) {
 
 function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
   const routeCode = route?.code || 'HYD'
-  const routeName = route?.name || 'Shuttle'
+  const routeName = route?.name || 'RGIA Airport (HYD)'
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
   const seatNum = padTwo(booking.seat_number)
-  const boardingGate = bus?.boarding_point || 'BPHC Main Gate'
-  const dropStop = booking.drop_stop || routeName
+  const boardingGate = bus?.boarding_point || 'BITS Pilani Hyderabad Main Gate'
+  const dropStop = booking.drop_stop || 'RGIA Airport (HYD)'
+  const operatorLine = bus?.agency_name?.trim()
+    ? `Operated by ${bus.agency_name.trim()}${bus?.vehicle_type?.trim() ? ` · ${bus.vehicle_type.trim()}` : ''}`
+    : bus?.vehicle_type?.trim() || ''
   const verifiedBy = booking.verified_by_name?.trim() || ''
   const whatsappGroupUrl = bus?.whatsapp_group_url?.trim() || ''
   const passUrl = `${siteOrigin}/pass`
@@ -95,12 +98,17 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
               <h1 style="margin:16px 0 4px;font-size:28px;font-weight:800;letter-spacing:-0.02em;color:#141413;">
                 BPHC &rarr; ${escapeHtml(routeCode)}
               </h1>
-              <p style="margin:0;font-size:14px;color:#6B6860;">
-                ${escapeHtml(boardingGate)} to ${escapeHtml(dropStop)}
+              <p style="margin:0;font-size:13.5px;color:#6B6860;">
+                BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
               </p>
               ${
+                operatorLine
+                  ? `<p style="margin:6px 0 0;font-size:12px;color:#4A4842;font-weight:600;">${escapeHtml(operatorLine)}</p>`
+                  : ''
+              }
+              ${
                 verifiedBy
-                  ? `<p style="margin:10px 0 0;font-size:12px;color:#0F6E4A;font-weight:600;">Verified by ${escapeHtml(verifiedBy)}</p>`
+                  ? `<p style="margin:8px 0 0;font-size:12px;color:#0F6E4A;font-weight:600;">Verified by ${escapeHtml(verifiedBy)}</p>`
                   : ''
               }
             </td>
@@ -169,7 +177,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Campus &bull; Student Transit
+              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
             </td>
           </tr>
         </table>
@@ -181,7 +189,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
 }
 
 function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
-  const routeName = route?.name || 'Shuttle'
+  const routeName = route?.name || 'RGIA Airport (HYD)'
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
@@ -214,10 +222,10 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
                 Hi <strong>${escapeHtml(booking.name)}</strong>,
               </p>
               <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#5C5A52;">
-                We could not verify the UPI payment screenshot submitted for your BPHC Shuttle booking (<strong>${escapeHtml(booking.bits_id)}</strong>), so your seat has been released back to the bus pool.
+                We could not verify the payment submitted for your BPHC Shuttle booking (<strong>${escapeHtml(booking.bits_id)}</strong>), so your seat has been released back to the bus pool.
               </p>
               <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#5C5A52;">
-                If your payment was debited and this was a mistake, please tap the button below to message our support organizers directly on WhatsApp with your UPI receipt—we will resolve it immediately.
+                If your payment was debited and this was a mistake, please tap the button below to message our support organizers directly on WhatsApp with your payment receipt—we will resolve it immediately.
               </p>
 
               <div style="text-align:center;">
@@ -235,7 +243,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Campus &bull; Student Transit
+              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
             </td>
           </tr>
         </table>
@@ -247,7 +255,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
 }
 
 function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) {
-  const routeName = route?.name || 'Shuttle'
+  const routeName = route?.name || 'RGIA Airport (HYD)'
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
@@ -326,7 +334,7 @@ function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) 
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Campus &bull; Student Transit
+              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
             </td>
           </tr>
         </table>
@@ -479,7 +487,7 @@ export default async function handler(req, res) {
         : fallbackOrigin
 
     const routeCode = route?.code || 'HYD'
-    const routeName = route?.name || 'Shuttle'
+    const routeName = route?.name || 'RGIA Airport (HYD)'
     const busLabel = formatBusLabel(bus)
     const dateStr = formatDateReadable(bus?.travel_date)
     const timeStr = formatTime12h(bus?.departure_time)

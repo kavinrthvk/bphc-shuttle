@@ -1522,7 +1522,7 @@ function RouteEditorModal({ route, nextOrder, onClose, onSaved }) {
                     addStop()
                   }
                 }}
-                placeholder="Add stop (e.g. Secunderabad Jn (SC))"
+                placeholder="Add stop (e.g. RGIA Airport Terminal)"
                 className={`${inputCls} !py-1.5 text-[13px] flex-1`}
               />
               <button

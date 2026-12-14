@@ -414,7 +414,7 @@ export default function PassPage() {
                     </div>
                     <p className="mt-2 text-[14px] text-[#6B6860] dark:text-[#9C9990] font-medium">
                       {bus?.boarding_point || 'Main Gate'} to{' '}
-                      {booking.drop_stop || route?.name || 'Destination'}
+                      {booking.drop_stop || route?.name || 'RGIA Airport (HYD)'}
                     </p>
                   </div>
 
@@ -514,7 +514,7 @@ export default function PassPage() {
                         )}
                         {booking.flight_or_train?.trim() && (
                           <span className="font-mono-tabular text-[#4A4842] dark:text-[#D6D3C9]">
-                            Flight/Train: {booking.flight_or_train.trim()}
+                            Flight: {booking.flight_or_train.trim()}
                           </span>
                         )}
                       </div>
@@ -581,6 +581,15 @@ export default function PassPage() {
                         <p className="font-mono-tabular text-[12.5px] font-bold text-[#B45309] dark:text-[#F59E0B]">
                           WAITLIST REF: {booking.pass_code || 'QUEUED'}
                         </p>
+                        {bus?.agency_name && (
+                          <p className="text-[11.5px] text-[#5C5A52] dark:text-[#B8B5AC]">
+                            Operated by{' '}
+                            <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                              {bus.agency_name}
+                            </span>
+                            {bus?.vehicle_type ? ` · ${bus.vehicle_type}` : ''}
+                          </p>
+                        )}
                         <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] leading-snug">
                           Boarding QR unlocks automatically once your seat is confirmed.
                         </p>
@@ -614,10 +623,22 @@ export default function PassPage() {
                           PASS: {booking.pass_code || 'PENDING'}
                         </p>
 
-                        {bus?.vehicle_type && (
-                          <p className="text-[#5C5A52] dark:text-[#B8B5AC] font-medium leading-snug">
-                            {bus.vehicle_type}
-                          </p>
+                        {(bus?.agency_name || bus?.vehicle_type) && (
+                          <div className="space-y-0.5">
+                            {bus?.agency_name && (
+                              <p className="text-[12px] text-[#5C5A52] dark:text-[#B8B5AC] leading-snug">
+                                Operated by{' '}
+                                <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                                  {bus.agency_name}
+                                </span>
+                              </p>
+                            )}
+                            {bus?.vehicle_type && (
+                              <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] font-medium leading-snug">
+                                {bus.vehicle_type}
+                              </p>
+                            )}
+                          </div>
                         )}
 
                         {hasDriverInfo ? (

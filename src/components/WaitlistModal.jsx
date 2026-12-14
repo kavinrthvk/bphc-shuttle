@@ -9,7 +9,7 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
 
   const stops = useMemo(() => {
     const list = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
-    return list.length > 0 ? list : [route?.name || 'Destination']
+    return list.length > 0 ? list : [route?.name || 'RGIA Airport Terminal']
   }, [route])
 
   const defaultName =

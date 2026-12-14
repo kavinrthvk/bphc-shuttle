@@ -64,6 +64,9 @@ function renderWaitlistOpenEmailHtml({
               <h1 style="margin:15px 0 4px;font-size:24px;font-weight:800;letter-spacing:-0.02em;color:#141413;">
                 BPHC &rarr; ${escapeHtml(routeName)}
               </h1>
+              <p style="margin:0 0 4px;font-size:12.5px;color:#6B6860;">
+                BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
+              </p>
               <p style="margin:0;font-family:monospace;font-size:13.5px;font-weight:600;color:#6B6860;">
                 ${escapeHtml(travelDate)} &middot; ${escapeHtml(departureTime)} &middot; &#8377;${escapeHtml(fareFormatted)}
               </p>
@@ -75,7 +78,7 @@ function renderWaitlistOpenEmailHtml({
                 Hi <strong>${escapeHtml(greetingName)}</strong>,
               </p>
               <p style="margin:0 0 20px;font-size:14.5px;line-height:1.6;color:#4A4842;">
-                Good news &mdash; we just opened <strong>${escapeHtml(newBusLabel)}</strong> for <strong>${escapeHtml(routeName)}</strong> on <strong>${escapeHtml(travelDate)}</strong> at <strong>${escapeHtml(departureTime)}</strong> (<strong>&#8377;${escapeHtml(fareFormatted)}</strong>). Seats are first-come, first-served.
+                Good news &mdash; we just opened <strong>${escapeHtml(newBusLabel)}</strong> for <strong>BITS Pilani Hyderabad Main Gate &rarr; ${escapeHtml(routeName)}</strong> on <strong>${escapeHtml(travelDate)}</strong> at <strong>${escapeHtml(departureTime)}</strong> (<strong>&#8377;${escapeHtml(fareFormatted)}</strong>). Seats are first-come, first-served.
               </p>
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #EAE8E0;border-radius:12px;border-collapse:separate;background-color:#FAF9F5;margin-bottom:22px;">
@@ -104,7 +107,7 @@ function renderWaitlistOpenEmailHtml({
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Campus &bull; Student Transit
+              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
             </td>
           </tr>
         </table>
@@ -249,7 +252,7 @@ export default async function handler(req, res) {
       : `Bus #${newBusNumber}`
     const newBusLabel =
       (typeof body.newBusLabel === 'string' && body.newBusLabel.trim()) || fallbackNewBusLabel
-    const routeName = String(body.routeName || fallbackRouteName || 'Shuttle').trim()
+    const routeName = String(body.routeName || fallbackRouteName || 'RGIA Airport (HYD)').trim()
     const travelDate = formatDateReadable(body.travelDate || busRow?.travel_date || '')
     const departureTime = formatTime12h(body.departureTime || busRow?.departure_time || '')
     const fare = body.fare ?? busRow?.fare ?? 0

@@ -1544,7 +1544,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
             </div>
             <div>
               <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                Flight/Train
+                Flight #
               </label>
               <input
                 type="text"

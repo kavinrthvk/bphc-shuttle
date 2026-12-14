@@ -28,7 +28,7 @@ import {
 } from '../../lib/format'
 import PersonAvatar from '../PersonAvatar'
 
-const CAPACITY_PRESETS = [13, 17, 30, 45]
+const CAPACITY_PRESETS = [13, 17, 22, 30, 45]
 
 export default function BusesTab({
   adminRole = 'ops',
@@ -128,33 +128,39 @@ export default function BusesTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setRouteFilter('all')}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
-              routeFilter === 'all'
-                ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
-                : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
-            }`}
-          >
-            All Routes ({buses.length})
-          </button>
-          {routes.map((r) => (
+        {routes.length > 1 ? (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
-              key={r.id}
               type="button"
-              onClick={() => setRouteFilter(r.id)}
+              onClick={() => setRouteFilter('all')}
               className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
-                routeFilter === r.id
+                routeFilter === 'all'
                   ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
                   : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
               }`}
             >
-              {r.name}
+              All Routes ({buses.length})
             </button>
-          ))}
-        </div>
+            {routes.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRouteFilter(r.id)}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer ${
+                  routeFilter === r.id
+                    ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                    : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
+                }`}
+              >
+                {r.name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="font-mono-tabular text-[12.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990]">
+            RGIA Airport ({buses.length} {buses.length === 1 ? 'bus' : 'buses'})
+          </span>
+        )}
 
         <button
           type="button"
@@ -495,10 +501,10 @@ function BusEditorModal({
   )
   const [durationLabel, setDurationLabel] = useState(seed?.duration_label || '1h 30m')
   const [boardingPoint, setBoardingPoint] = useState(seed?.boarding_point || 'BPHC Main Gate')
-  const [agencyName, setAgencyName] = useState(seed?.agency_name || 'Rishi Travels')
-  const [vehicleType, setVehicleType] = useState(seed?.vehicle_type || '13-Seater AC Urbania')
-  const [capacity, setCapacity] = useState(seed?.capacity ?? 13)
-  const [fare, setFare] = useState(seed?.fare ?? 380)
+  const [agencyName, setAgencyName] = useState(seed?.agency_name || 'Topcabs')
+  const [vehicleType, setVehicleType] = useState(seed?.vehicle_type || 'SML Executive AC Bus')
+  const [capacity, setCapacity] = useState(seed?.capacity ?? 22)
+  const [fare, setFare] = useState(seed?.fare ?? 410)
   const [status, setStatus] = useState(isEdit ? bus?.status || 'open' : 'open')
   const [features, setFeatures] = useState(
     Array.isArray(seed?.features) ? seed.features : ['AC', 'Pushback', 'Luggage']
@@ -514,6 +520,7 @@ function BusEditorModal({
   const [coordinatorPhone, setCoordinatorPhone] = useState(seed?.coordinator_phone || '')
   const [coordinatorAvatar, setCoordinatorAvatar] = useState(seed?.coordinator_avatar || '')
   const [photos, setPhotos] = useState(Array.isArray(seed?.photos) ? seed.photos : [])
+  const [videoUrl, setVideoUrl] = useState(seed?.video_url || '')
 
   const [uploading, setUploading] = useState(false)
   const [uploadingCoordPhoto, setUploadingCoordPhoto] = useState(false)
@@ -593,15 +600,16 @@ function BusEditorModal({
         departure_time: departureTime,
         arrival_time: arrivalTime,
         duration_label:
-          durationLabel.trim() || formatDuration(departureTime, arrivalTime, '') || '1h 30m',
+          durationLabel.trim() || formatDuration(departureTime, arrivalTime, '') || '2h 30m',
         boarding_point: boardingPoint.trim() || 'BPHC Main Gate',
         agency_name: agencyName.trim(),
         vehicle_type: vehicleType.trim(),
-        capacity: Math.max(1, Number(capacity) || 13),
+        capacity: Math.max(1, Number(capacity) || 22),
         fare: Math.max(0, Number(fare) || 0),
         status,
         features,
         photos,
+        video_url: videoUrl.trim() || null,
         driver_name: driverName.trim() || null,
         driver_phone: driverPhone.trim() || null,
         bus_plate: busPlate.trim().toUpperCase() || null,
@@ -768,7 +776,7 @@ function BusEditorModal({
                 required
                 value={vehicleType}
                 onChange={(e) => setVehicleType(e.target.value)}
-                placeholder="13-Seater AC Urbania"
+                placeholder="SML Executive AC Bus"
                 className={inputCls}
               />
             </div>
@@ -779,7 +787,7 @@ function BusEditorModal({
                 required
                 value={agencyName}
                 onChange={(e) => setAgencyName(e.target.value)}
-                placeholder="Rishi Travels"
+                placeholder="Topcabs"
                 className={inputCls}
               />
             </div>
@@ -1098,10 +1106,22 @@ function BusEditorModal({
               </div>
             ) : (
               <p className="text-[12px] text-[#8A877E] dark:text-[#7E7B73] rounded-xl border border-dashed border-[#DFDDD4] dark:border-[#2E2D2A] p-3 text-center">
-                Upload 3 real exterior &amp; interior photos directly to Supabase Storage (
+                Upload exterior &amp; interior photos directly to Supabase Storage (
                 <code className="font-mono-tabular">bus-media</code>).
               </p>
             )}
+          </div>
+
+          {/* Walkthrough Video URL */}
+          <div>
+            <label className={labelCls}>Walkthrough Video URL (MP4, optional)</label>
+            <input
+              type="url"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="https://.../storage/v1/object/public/bus-media/sml-tour.mp4"
+              className={`${inputCls} font-mono-tabular text-[12.5px]`}
+            />
           </div>
 
           <div className="pt-2 flex justify-end gap-2 border-t border-[#EFECE4] dark:border-[#2A2926]">

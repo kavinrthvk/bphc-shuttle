@@ -35,21 +35,8 @@ function getRouteShortPill(route, routeId) {
         'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#CBE7D7] dark:border-[#10B981]/35',
     }
   }
-  if (
-    id.includes('station') ||
-    id.includes('rail') ||
-    name.includes('secunderabad') ||
-    name.includes('station') ||
-    code === 'SC+'
-  ) {
-    return {
-      label: 'RAIL',
-      className:
-        'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
-    }
-  }
   return {
-    label: code || String(routeId || 'BUS').toUpperCase().slice(0, 6),
+    label: code || 'RGIA',
     className:
       'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
   }

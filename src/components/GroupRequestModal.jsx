@@ -14,13 +14,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { formatDateWithDay, formatTime12h } from '../lib/format'
 
-const GROUP_DESTINATIONS = [
-  'RGIA Airport',
-  'Secunderabad Jn',
-  'Kacheguda',
-  'Charlapalli',
-  'Nampally',
-]
+const DEFAULT_DESTINATION = 'RGIA Airport'
 
 export default function GroupRequestModal({
   minGroupSize = 12,
@@ -37,7 +31,7 @@ export default function GroupRequestModal({
 
   const [name, setName] = useState(defaultName)
   const [phone, setPhone] = useState('')
-  const [destination, setDestination] = useState(GROUP_DESTINATIONS[0])
+  const destination = DEFAULT_DESTINATION
   const [preferredDate, setPreferredDate] = useState(defaultDate || '2026-12-16')
   const [preferredTime, setPreferredTime] = useState('06:00')
   const [groupSize, setGroupSize] = useState(safeMin)
@@ -56,10 +50,6 @@ export default function GroupRequestModal({
     const digits = phone.replace(/\D/g, '')
     if (digits.length !== 10) {
       setError('Please enter a valid 10-digit WhatsApp number.')
-      return
-    }
-    if (!destination) {
-      setError('Please choose a destination.')
       return
     }
     if (!preferredDate) {
@@ -134,8 +124,8 @@ export default function GroupRequestModal({
             </h2>
             <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
               {submitted
-                ? `${groupSize} passengers · ${destination}`
-                : 'Tell us your slot and headcount — we will arrange an AC shuttle.'}
+                ? `${groupSize} passengers · RGIA Airport (HYD)`
+                : 'BITS Pilani Hyderabad Main Gate → RGIA Airport (HYD)'}
             </p>
           </div>
 
@@ -176,7 +166,7 @@ export default function GroupRequestModal({
                     Destination
                   </span>
                   <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                    {destination}
+                    RGIA Airport (HYD)
                   </span>
                 </div>
                 <div>
@@ -280,23 +270,16 @@ export default function GroupRequestModal({
               </div>
 
               <div>
-                <label className={labelCls}>
-                  Destination <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
-                </label>
+                <label className={labelCls}>Route / Destination</label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-[#78756C] dark:text-[#9C9990] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <select
-                    id="select-group-destination"
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                    className={`${inputCls} pl-9`}
-                  >
-                    {GROUP_DESTINATIONS.map((dest) => (
-                      <option key={dest} value={dest}>
-                        {dest}
-                      </option>
-                    ))}
-                  </select>
+                  <MapPin className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="input-group-destination"
+                    type="text"
+                    readOnly
+                    value="BITS Pilani Hyderabad Main Gate → RGIA Airport (HYD)"
+                    className="w-full rounded-xl border border-[#EAE8E0] dark:border-[#232220] bg-[#F6F5F0] dark:bg-[#121211] pl-9 pr-3 py-2.5 text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] cursor-default"
+                  />
                 </div>
               </div>
 
@@ -341,7 +324,7 @@ export default function GroupRequestModal({
                   maxLength={400}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Flight/train timing, extra suitcases, preferred vehicle size..."
+                  placeholder="Flight timing, extra suitcases, preferred vehicle size..."
                   className={`${inputCls} leading-relaxed resize-none`}
                 />
               </div>

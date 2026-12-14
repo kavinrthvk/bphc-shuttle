@@ -1,5 +1,12 @@
-import { ArrowRight, Bus } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, Bus, Camera, Play } from 'lucide-react'
 import { formatBusLabel, formatDuration, formatFare, formatTime12h } from '../lib/format'
+
+function getShortVehicleLabel(vehicleType) {
+  const raw = String(vehicleType || '').trim()
+  if (!raw) return ''
+  return raw.replace(/\s+bus$/i, '').trim()
+}
 
 export default function BusCard({
   bus,
@@ -7,9 +14,10 @@ export default function BusCard({
   stats,
   onBook,
   onWaitlist,
-  onOpenPhotos,
+  onOpenMedia,
 }) {
-  const capacity = Math.max(1, Number(bus.capacity || 13))
+  const [thumbFailed, setThumbFailed] = useState(false)
+  const capacity = Math.max(1, Number(bus.capacity || 22))
   const bookedCount = Math.max(0, Number(stats?.booked_count ?? 0))
   const waitlistCount = Math.max(0, Number(stats?.waitlist_count ?? 0))
 
@@ -17,24 +25,51 @@ export default function BusCard({
   const seatsLeft = Math.max(0, capacity - bookedCount)
 
   const photos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
+  const videoUrl = typeof bus.video_url === 'string' ? bus.video_url.trim() : ''
+  const hasMedia = photos.length > 0 || Boolean(videoUrl)
   const features = Array.isArray(bus.features) ? bus.features.filter(Boolean) : []
 
   const duration = formatDuration(bus.departure_time, bus.arrival_time, bus.duration_label)
   const routeDestination =
     route?.stops?.length === 1
       ? route.stops[0]
-      : route?.name || 'Destination'
+      : route?.name || 'RGIA Airport (HYD)'
 
   const boardingLabel = bus.boarding_point || 'BPHC Main Gate'
   const busLabel = formatBusLabel(bus)
-  const vehicleAgency = [bus.vehicle_type, bus.agency_name].filter(Boolean).join(' • ')
+  const agencyName = bus.agency_name?.trim() || ''
+  const vehicleType = bus.vehicle_type?.trim() || ''
+  const shortVehicle = getShortVehicleLabel(vehicleType)
+  const vendorBadgeText = [agencyName, shortVehicle || vehicleType].filter(Boolean).join(' · ')
+
+  const mediaPillParts = []
+  if (photos.length > 0) {
+    mediaPillParts.push(`${photos.length} ${photos.length === 1 ? 'Photo' : 'Photos'}`)
+  }
+  if (videoUrl) {
+    mediaPillParts.push('Video')
+  }
+  const mediaPillLabel = mediaPillParts.join(' · ')
 
   const isCompactDots = capacity > 17
+
+  const openMediaLightbox = (initialTab = 'exterior') => {
+    if (!hasMedia || !onOpenMedia) return
+    onOpenMedia({
+      photos,
+      videoUrl,
+      initialTab,
+      title: `${busLabel} · ${boardingLabel} → ${routeDestination}`,
+      subtitle: agencyName
+        ? `Operated by ${agencyName}${vehicleType ? ` · ${vehicleType}` : ''}`
+        : vehicleType,
+    })
+  }
 
   return (
     <article className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_1px_3px_rgba(20,20,19,0.04)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.35)] overflow-hidden">
       <div className="p-4 sm:p-5 pb-3.5">
-        {/* Time Row: 06:00 AM --- (1h 30m) --- 07:30 AM */}
+        {/* Time Row: 03:00 AM --- (2h 30m) --- 05:30 AM */}
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono-tabular text-[20px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
             {formatTime12h(bus.departure_time)}
@@ -55,7 +90,7 @@ export default function BusCard({
           </span>
         </div>
 
-        {/* Route & Vehicle info */}
+        {/* Route & Bus Label + Operated by Topcabs + Photos & Video Button */}
         <div className="mt-2.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug min-w-0">
@@ -68,42 +103,95 @@ export default function BusCard({
             </span>
           </div>
 
-          {vehicleAgency && (
-            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[#6B6860] dark:text-[#9C9990]">
-              <Bus className="w-3.5 h-3.5 text-[#8A877E] dark:text-[#7E7B73] shrink-0" />
-              <span className="truncate">{vehicleAgency}</span>
-            </p>
+          {(agencyName || vehicleType || hasMedia) && (
+            <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+              <p className="flex items-center gap-1.5 text-[12.5px] text-[#6B6860] dark:text-[#9C9990] min-w-0">
+                <Bus className="w-3.5 h-3.5 text-[#8A877E] dark:text-[#7E7B73] shrink-0" />
+                <span className="truncate">
+                  {agencyName ? (
+                    <>
+                      Operated by{' '}
+                      <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                        {agencyName}
+                      </span>
+                      {vehicleType ? ` · ${vehicleType}` : ''}
+                    </>
+                  ) : (
+                    vehicleType
+                  )}
+                </span>
+              </p>
+
+              {hasMedia && (
+                <button
+                  type="button"
+                  onClick={() => openMediaLightbox('exterior')}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#EFECE4] dark:hover:bg-[#262523] border border-[#E4E2DA] dark:border-[#2A2926] px-2.5 py-1 text-[11.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                >
+                  {videoUrl ? (
+                    <Play className="w-3 h-3 fill-current text-[#0F6E4A] dark:text-[#10B981]" />
+                  ) : (
+                    <Camera className="w-3 h-3 text-[#0F6E4A] dark:text-[#10B981]" />
+                  )}
+                  <span>{videoUrl ? 'Photos & Video' : 'View Photos'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
-        {/* 3-Photo Thumbnail Strip */}
+        {/* Exterior Bus Photo Thumbnail with Subtle Media Pill & Vendor Badge Overlays */}
         {photos.length > 0 && (
-          <div className="mt-3.5 grid grid-cols-3 gap-2">
-            {photos.slice(0, 3).map((src, idx) => {
-              const extraCount = idx === 2 && photos.length > 3 ? photos.length - 3 : 0
-              return (
-                <button
-                  key={`${src}-${idx}`}
-                  type="button"
-                  onClick={() => onOpenPhotos(photos, idx, `${boardingLabel} → ${routeDestination}`)}
-                  className="group relative aspect-[16/10] rounded-xl overflow-hidden bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#EAE8E0] dark:border-[#2A2926] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141413]/30 dark:focus:ring-[#F4F2EC]/30"
-                  aria-label={`View bus photo ${idx + 1} of ${photos.length}`}
-                >
-                  <img
-                    src={src}
-                    alt={`${bus.vehicle_type || 'Shuttle'} photo ${idx + 1}`}
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
-                  />
-                  {extraCount > 0 && (
-                    <div className="absolute inset-0 bg-[#141413]/55 flex items-center justify-center font-mono-tabular text-[13px] font-bold text-white">
-                      +{extraCount}
-                    </div>
+          <button
+            type="button"
+            onClick={() => openMediaLightbox('exterior')}
+            className="group relative mt-3.5 block w-full h-[168px] sm:h-[188px] rounded-2xl overflow-hidden bg-[#ECEAE3] dark:bg-[#1E1E1C] border border-[#EAE8E0] dark:border-[#2A2926] text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141413]/30 dark:focus:ring-[#F4F2EC]/30"
+            aria-label={`Inspect ${vendorBadgeText || 'bus'} photos and video tour`}
+          >
+            {thumbFailed ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#F2F0E8] to-[#E6E3D8] dark:from-[#1E1E1C] dark:to-[#141413] text-[#78756C] dark:text-[#9C9990] pb-6">
+                <Bus className="w-7 h-7 opacity-60" />
+                <span className="text-[11.5px] font-medium">
+                  Tap to view photos &amp; walkthrough video
+                </span>
+              </div>
+            ) : (
+              <img
+                src={photos[0]}
+                alt={`${agencyName || 'Topcabs'} ${vehicleType || 'SML Executive AC Bus'} exterior`}
+                loading="lazy"
+                onError={() => setThumbFailed(true)}
+                className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+              />
+            )}
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0E0E0D]/75 via-[#0E0E0D]/15 to-transparent"
+              aria-hidden="true"
+            />
+
+            {/* Bottom Overlay Row: Vendor Badge (Left) + Media Pill (Right) */}
+            <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-1.5">
+              {vendorBadgeText ? (
+                <span className="min-w-0 inline-flex items-center gap-1.5 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold text-[#F4F2EC]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
+                  <span className="truncate">{vendorBadgeText}</span>
+                </span>
+              ) : (
+                <span />
+              )}
+
+              {mediaPillLabel && (
+                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono-tabular text-[10px] sm:text-[10.5px] font-semibold text-white">
+                  {videoUrl ? (
+                    <Play className="w-2.5 h-2.5 fill-current text-[#34D399]" />
+                  ) : (
+                    <Camera className="w-2.5 h-2.5 text-[#34D399]" />
                   )}
-                </button>
-              )
-            })}
-          </div>
+                  <span>{mediaPillLabel}</span>
+                </span>
+              )}
+            </div>
+          </button>
         )}
 
         {/* Feature Pills */}

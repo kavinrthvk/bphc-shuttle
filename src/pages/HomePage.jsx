@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bus, Calendar, RefreshCw, Shield, Users } from 'lucide-react'
+import { ArrowRight, Bus, Calendar, Plane, RefreshCw, Shield, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -17,7 +17,15 @@ import PhotoLightbox from '../components/PhotoLightbox'
 import BottomNav from '../components/BottomNav'
 import SplashIntro from '../components/SplashIntro'
 
-const FALLBACK_DATES = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']
+const FALLBACK_DATES = ['2026-12-16', '2026-12-17']
+
+function isAirportRoute(route) {
+  if (!route) return false
+  const id = String(route.id || '').toLowerCase()
+  const code = String(route.code || '').toUpperCase()
+  const name = String(route.name || '').toLowerCase()
+  return id === 'airport' || id.includes('airport') || code === 'HYD' || name.includes('rgia')
+}
 
 export default function HomePage() {
   const { user, isAdmin, openAuthPrompt, consumePendingAction } = useAuth()
@@ -30,13 +38,12 @@ export default function HomePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
 
-  const [selectedRouteId, setSelectedRouteId] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
 
   const [bookingTarget, setBookingTarget] = useState(null)
   const [waitlistTarget, setWaitlistTarget] = useState(null)
   const [groupRequestOpen, setGroupRequestOpen] = useState(false)
-  const [lightbox, setLightbox] = useState({ photos: [], index: 0, title: '' })
+  const [mediaLightbox, setMediaLightbox] = useState(null) // { photos, videoUrl, initialTab, title, subtitle }
 
   const fetchData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -79,12 +86,6 @@ export default function HomePage() {
       if (!configRes.error && configRes.data) {
         setConfig(configRes.data)
       }
-
-      setSelectedRouteId((prev) => {
-        if (prev && nextRoutes.some((r) => r.id === prev)) return prev
-        const airport = nextRoutes.find((r) => r.id === 'airport')
-        return airport?.id || nextRoutes[0]?.id || ''
-      })
     } catch (err) {
       setError(err?.message || 'Could not load shuttles. Please refresh.')
     } finally {
@@ -117,22 +118,35 @@ export default function HomePage() {
     }
   }, [fetchData])
 
-  // Dynamically build available dates from shuttle_buses (fallback to Dec 15–18 if none seeded yet)
+  // RGIA Airport-only route & buses
+  const airportRoute = useMemo(() => {
+    return routes.find(isAirportRoute) || routes[0] || {
+      id: 'airport',
+      code: 'HYD',
+      name: 'RGIA Airport',
+      subtitle: 'Direct via ORR',
+      stops: ['RGIA Airport Terminal'],
+    }
+  }, [routes])
+
+  const airportBuses = useMemo(() => {
+    if (!routes.length) return buses
+    const matched = buses.filter((b) => b.route_id === airportRoute.id)
+    return matched.length > 0 ? matched : buses
+  }, [buses, routes.length, airportRoute.id])
+
+  // Dynamically build available dates from RGIA Airport shuttle_buses (fallback Dec 16–17)
   const availableDates = useMemo(() => {
     const unique = Array.from(
-      new Set(buses.map((b) => b.travel_date).filter(Boolean))
+      new Set(airportBuses.map((b) => b.travel_date).filter(Boolean))
     ).sort()
     return unique.length > 0 ? unique : FALLBACK_DATES
-  }, [buses])
+  }, [airportBuses])
 
-  useEffect(() => {
-    if (!availableDates.length) return
-    setSelectedDate((prev) => {
-      if (prev && availableDates.includes(prev)) return prev
-      const routeBusDate = buses.find((b) => b.route_id === selectedRouteId)?.travel_date
-      return routeBusDate || availableDates[0]
-    })
-  }, [availableDates, buses, selectedRouteId])
+  const activeDate = useMemo(() => {
+    if (selectedDate && availableDates.includes(selectedDate)) return selectedDate
+    return availableDates[0] || FALLBACK_DATES[0]
+  }, [selectedDate, availableDates])
 
   // Resume pending booking/waitlist/group-request modal right after Google OAuth redirect
   useEffect(() => {
@@ -145,26 +159,22 @@ export default function HomePage() {
       return
     }
 
-    if (!buses.length) return
+    if (!airportBuses.length) return
 
     if (pending.action === 'book' && pending.busId) {
-      const targetBus = buses.find((b) => b.id === pending.busId)
+      const targetBus = airportBuses.find((b) => b.id === pending.busId)
       if (targetBus) {
-        const targetRoute = routes.find((r) => r.id === targetBus.route_id)
-        setSelectedRouteId(targetBus.route_id)
         setSelectedDate(targetBus.travel_date)
-        setBookingTarget({ bus: targetBus, route: targetRoute })
+        setBookingTarget({ bus: targetBus, route: airportRoute })
       }
     } else if (pending.action === 'waitlist' && pending.busId) {
-      const targetBus = buses.find((b) => b.id === pending.busId)
+      const targetBus = airportBuses.find((b) => b.id === pending.busId)
       if (targetBus) {
-        const targetRoute = routes.find((r) => r.id === targetBus.route_id)
-        setSelectedRouteId(targetBus.route_id)
         setSelectedDate(targetBus.travel_date)
-        setWaitlistTarget({ bus: targetBus, route: targetRoute })
+        setWaitlistTarget({ bus: targetBus, route: airportRoute })
       }
     }
-  }, [user, loading, buses, routes, consumePendingAction])
+  }, [user, loading, airportBuses, airportRoute, consumePendingAction])
 
   const minGroupSize = Math.max(1, Number(config?.min_group_size) || 12)
 
@@ -175,25 +185,16 @@ export default function HomePage() {
     )
   }, [statsMap])
 
-  const activeRoute = useMemo(
-    () => routes.find((r) => r.id === selectedRouteId) || routes[0] || null,
-    [routes, selectedRouteId]
-  )
-
   const visibleBuses = useMemo(() => {
-    return buses
-      .filter((b) => {
-        const routeMatch = !selectedRouteId || b.route_id === selectedRouteId
-        const dateMatch = !selectedDate || b.travel_date === selectedDate
-        return routeMatch && dateMatch
-      })
+    return airportBuses
+      .filter((b) => !activeDate || b.travel_date === activeDate)
       .sort((a, b) => {
         const ta = parseTimeToMinutes(a.departure_time) ?? 0
         const tb = parseTimeToMinutes(b.departure_time) ?? 0
         if (ta !== tb) return ta - tb
         return Number(a.bus_number || 1) - Number(b.bus_number || 1)
       })
-  }, [buses, selectedRouteId, selectedDate])
+  }, [airportBuses, activeDate])
 
   const handleBookClick = (bus, route) => {
     if (!user) {
@@ -241,66 +242,46 @@ export default function HomePage() {
       <TopBar totalBooked={totalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
-        {/* Route Selector Segmented Control (Mockup #1) */}
-        {routes.length > 0 && (
-          <nav
-            aria-label="Shuttle routes"
-            className="bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1 overflow-x-auto no-scrollbar"
-          >
-            {routes.map((route) => {
-              const active = route.id === selectedRouteId
-              return (
-                <button
-                  key={route.id}
-                  id={`route-tab-${route.id}`}
-                  type="button"
-                  onClick={() => setSelectedRouteId(route.id)}
-                  className={`flex-auto rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] font-semibold whitespace-nowrap transition cursor-pointer ${
-                    active
-                      ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
-                      : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
-                  }`}
-                >
-                  {route.name}
-                </button>
-              )
-            })}
-          </nav>
-        )}
-
-        {/* Active Route Subtitle + Live Refresh */}
-        {activeRoute && (
-          <div className="mt-3 flex items-center justify-between gap-2 px-0.5">
-            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] truncate">
-              <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                BPHC → {activeRoute.code}
-              </span>
-              {activeRoute.subtitle ? ` · ${activeRoute.subtitle}` : ''}
-              {Array.isArray(activeRoute.stops) && activeRoute.stops.length > 1
-                ? ` · ${activeRoute.stops.length} drops`
-                : ''}
-            </p>
-            <button
-              type="button"
-              onClick={() => fetchData({ silent: true })}
-              disabled={refreshing}
-              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer shrink-0"
-              aria-label="Refresh live seats"
-            >
-              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>Live</span>
-            </button>
+        {/* Clean RGIA Airport Route Header + Live Refresh */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981] shrink-0">
+              <Plane className="w-3.5 h-3.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight truncate">
+                BITS Main Gate → RGIA Airport{' '}
+                <span className="font-mono-tabular text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                  (HYD)
+                </span>
+              </p>
+              <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate mt-0.5">
+                {airportRoute.subtitle || 'Direct via ORR'} · SML Executive AC Bus
+              </p>
+            </div>
           </div>
-        )}
 
-        {/* Date Pill Selector (Mockup #1) */}
+          <button
+            type="button"
+            onClick={() => fetchData({ silent: true })}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer shrink-0"
+            aria-label="Refresh live seats"
+          >
+            <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>Live</span>
+          </button>
+        </div>
+
+        {/* Clean Date Tabs (Dec 16 / Dec 17) */}
         <div
-          className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+          className="mt-3.5 bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1"
           role="tablist"
           aria-label="Departure dates"
         >
           {availableDates.map((isoDate) => {
-            const active = isoDate === selectedDate
+            const active = isoDate === activeDate
+            const slotCount = airportBuses.filter((b) => b.travel_date === isoDate).length
             return (
               <button
                 key={isoDate}
@@ -309,16 +290,27 @@ export default function HomePage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedDate(isoDate)}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition cursor-pointer ${
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-[#171716] border-[1.5px] border-[#0F6E4A] dark:border-[#10B981] text-[#141413] dark:text-[#F4F2EC] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
-                    : 'bg-[#FAF9F5] dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] font-medium hover:border-[#CBC8BC] dark:hover:border-[#3D3C38] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                    ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] font-bold shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
+                    : 'text-[#5C5A52] dark:text-[#9C9990] font-semibold hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                 }`}
               >
                 {active && (
-                  <span className="w-2 h-2 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#34D399] dark:bg-[#0F6E4A]" />
                 )}
-                <span>{active ? formatDateWithDay(isoDate) : formatDateShort(isoDate)}</span>
+                <span>{formatDateWithDay(isoDate)}</span>
+                {slotCount > 0 && (
+                  <span
+                    className={`font-mono-tabular text-[11px] font-semibold ${
+                      active
+                        ? 'text-white/70 dark:text-[#141413]/65'
+                        : 'text-[#8A877E] dark:text-[#7E7B73]'
+                    }`}
+                  >
+                    ({slotCount})
+                  </span>
+                )}
               </button>
             )
           })}
@@ -339,7 +331,7 @@ export default function HomePage() {
         )}
 
         {/* Bus List */}
-        <section className="mt-4 space-y-4" aria-label="Available shuttles">
+        <section className="mt-4 space-y-4" aria-label="Available RGIA Airport shuttles">
           {loading ? (
             [1, 2].map((n) => (
               <div
@@ -352,11 +344,7 @@ export default function HomePage() {
                   <div className="h-6 w-24 rounded-md bg-[#ECEAE3] dark:bg-[#262523]" />
                 </div>
                 <div className="h-4 w-56 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
-                  <div className="aspect-[16/10] rounded-xl bg-[#F0EEE7] dark:bg-[#22211F]" />
-                </div>
+                <div className="h-[168px] w-full rounded-2xl bg-[#F0EEE7] dark:bg-[#22211F]" />
                 <div className="h-3 w-full rounded-full bg-[#F0EEE7] dark:bg-[#22211F]" />
                 <div className="pt-3 border-t border-dashed border-[#E4E2DA] dark:border-[#2A2926] flex justify-between items-center">
                   <div className="h-7 w-16 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
@@ -369,31 +357,29 @@ export default function HomePage() {
               <BusCard
                 key={bus.id}
                 bus={bus}
-                route={activeRoute}
+                route={airportRoute}
                 stats={statsMap[bus.id]}
                 onBook={handleBookClick}
                 onWaitlist={handleWaitlistClick}
-                onOpenPhotos={(photos, index, title) =>
-                  setLightbox({ photos, index, title })
-                }
+                onOpenMedia={(media) => setMediaLightbox(media)}
               />
             ))
           ) : (
             <div className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-7 text-center">
               <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] mx-auto flex items-center justify-center">
-                {buses.length === 0 ? (
+                {airportBuses.length === 0 ? (
                   <Bus className="w-6 h-6" />
                 ) : (
                   <Calendar className="w-6 h-6" />
                 )}
               </div>
               <h2 className="mt-3.5 text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                No shuttles scheduled for {formatDateShort(selectedDate)}
+                No RGIA Airport shuttles scheduled for {formatDateShort(activeDate)}
               </h2>
               <p className="mt-1.5 text-[13.5px] text-[#6B6860] dark:text-[#9C9990] max-w-sm mx-auto leading-relaxed">
-                {buses.length === 0
-                  ? 'Winter Break shuttle slots will appear here as soon as organizers publish them.'
-                  : 'Try picking another departure date or switching to another route tab.'}
+                {airportBuses.length === 0
+                  ? 'Winter Break airport shuttle slots will appear here as soon as organizers publish them.'
+                  : 'Try picking another departure date above.'}
               </p>
 
               {isAdmin && (
@@ -428,7 +414,7 @@ export default function HomePage() {
               </h2>
 
               <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
-                Request a dedicated AC shuttle for your exact departure time.
+                Request a dedicated AC shuttle to RGIA Airport for your exact departure time.
               </p>
             </div>
 
@@ -512,18 +498,19 @@ export default function HomePage() {
       {groupRequestOpen && (
         <GroupRequestModal
           minGroupSize={minGroupSize}
-          defaultDate={selectedDate}
+          defaultDate={activeDate}
           onClose={() => setGroupRequestOpen(false)}
         />
       )}
 
-      {lightbox.photos.length > 0 && (
+      {mediaLightbox && (
         <PhotoLightbox
-          photos={lightbox.photos}
-          index={lightbox.index}
-          title={lightbox.title}
-          onChangeIndex={(idx) => setLightbox((prev) => ({ ...prev, index: idx }))}
-          onClose={() => setLightbox({ photos: [], index: 0, title: '' })}
+          photos={mediaLightbox.photos}
+          videoUrl={mediaLightbox.videoUrl}
+          initialTab={mediaLightbox.initialTab}
+          title={mediaLightbox.title}
+          subtitle={mediaLightbox.subtitle}
+          onClose={() => setMediaLightbox(null)}
         />
       )}
 

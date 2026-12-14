@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Banknote,
+  Camera,
   Check,
   CheckCircle2,
   Copy,
@@ -14,6 +15,7 @@ import {
   Landmark,
   Loader2,
   Lock,
+  Play,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -37,6 +39,7 @@ import {
 } from '../lib/format'
 import QrCodeCanvas from './QrCodeCanvas'
 import PersonAvatar from './PersonAvatar'
+import PhotoLightbox from './PhotoLightbox'
 
 const UNDERTAKING_POINTS = [
   {
@@ -45,7 +48,7 @@ const UNDERTAKING_POINTS = [
   },
   {
     title: 'Travel Buffer',
-    text: 'Reaching times are estimates; please choose a slot with enough buffer for your flight or train. Organizers are not liable for missed connections.',
+    text: 'Reaching times are estimates; please choose a slot with enough buffer for your flight. Organizers are not liable for missed flights.',
   },
   {
     title: 'Punctuality & No-Shows',
@@ -76,7 +79,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
   const stops = useMemo(() => {
     const list = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
-    return list.length > 0 ? list : [route?.name || 'Destination']
+    return list.length > 0 ? list : [route?.name || 'RGIA Airport Terminal']
   }, [route])
 
   const paymentMethods = useMemo(() => {
@@ -116,6 +119,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const [qrImgFailed, setQrImgFailed] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [mediaPreviewOpen, setMediaPreviewOpen] = useState(false)
 
   useEffect(() => {
     return () => {
@@ -124,6 +128,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   }, [proofPreviewUrl])
 
   if (!bus) return null
+
+  const busPhotos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
+  const busVideoUrl = typeof bus.video_url === 'string' ? bus.video_url.trim() : ''
+  const hasBusMedia = busPhotos.length > 0 || Boolean(busVideoUrl)
 
   const activePaymentMethod = paymentMethods.some((m) => m.id === paymentMethod)
     ? paymentMethod
@@ -421,12 +429,42 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 id="booking-modal-title"
                 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1.5 truncate"
               >
-                {bus.boarding_point || 'BPHC Main Gate'} → {route?.name || 'Shuttle'}
+                {bus.boarding_point || 'BPHC Main Gate'} → {route?.name || 'RGIA Airport (HYD)'}
               </h2>
               <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                 {formatBusLabel(bus)} · {formatDateWithDay(bus.travel_date)} ·{' '}
                 {formatTime12h(bus.departure_time)} · {formatFare(bus.fare)}
               </p>
+
+              {(bus.agency_name || hasBusMedia) && step !== 3 && (
+                <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
+                  {bus.agency_name && (
+                    <span className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
+                      Operated by{' '}
+                      <strong className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                        {bus.agency_name}
+                      </strong>
+                      {bus.vehicle_type ? ` · ${bus.vehicle_type}` : ''}
+                    </span>
+                  )}
+
+                  {hasBusMedia && (
+                    <button
+                      id="btn-booking-view-media"
+                      type="button"
+                      onClick={() => setMediaPreviewOpen(true)}
+                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline cursor-pointer shrink-0"
+                    >
+                      {busVideoUrl ? (
+                        <Play className="w-3 h-3 fill-current" />
+                      ) : (
+                        <Camera className="w-3 h-3" />
+                      )}
+                      <span>View Bus Photos &amp; Video</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <button
@@ -603,14 +641,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
               <div>
                 <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                  Flight / Train #{' '}
+                  Flight #{' '}
                   <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
                 </label>
                 <input
                   type="text"
                   value={flightOrTrain}
                   onChange={(e) => setFlightOrTrain(e.target.value)}
-                  placeholder="e.g. 6E 2145 or 12723 Telangana Exp"
+                  placeholder="e.g. 6E 2145 or AI 542"
                   className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                 />
               </div>
@@ -1241,6 +1279,21 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           </div>
         )}
       </div>
+
+      {mediaPreviewOpen && hasBusMedia && (
+        <PhotoLightbox
+          photos={busPhotos}
+          videoUrl={busVideoUrl}
+          initialTab="exterior"
+          title={`${formatBusLabel(bus)} · ${bus.boarding_point || 'BPHC Main Gate'} → ${route?.name || 'RGIA Airport (HYD)'}`}
+          subtitle={
+            bus.agency_name
+              ? `Operated by ${bus.agency_name}${bus.vehicle_type ? ` · ${bus.vehicle_type}` : ''}`
+              : bus.vehicle_type || ''
+          }
+          onClose={() => setMediaPreviewOpen(false)}
+        />
+      )}
     </div>
   )
 }
