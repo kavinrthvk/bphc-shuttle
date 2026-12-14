@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext'
 import {
   LUGGAGE_OPTIONS,
   copyToClipboard,
+  formatBusLabel,
   formatDateShort,
   formatFare,
   formatTime12h,
@@ -316,7 +317,7 @@ export default function UtrQueueTab({
           .update({ status: 'open' })
           .eq('id', booking.bus_id)
         if (busErr) throw busErr
-        prefix = `Rejected & reopened Bus #${busMap[booking.bus_id]?.bus_number || 1}`
+        prefix = `Rejected & reopened ${formatBusLabel(busMap[booking.bus_id])}`
       }
       await onReload()
       // Non-blocking rejection email notification
@@ -346,7 +347,7 @@ export default function UtrQueueTab({
         .update({ status: 'open' })
         .eq('id', bus.id)
       if (error) throw error
-      onToast(`Bus #${bus.bus_number || 1} status flipped back to open`)
+      onToast(`${formatBusLabel(bus)} status flipped back to open`)
       await onReload()
     } catch (err) {
       onToast(err?.message || 'Failed to reopen bus', 'error')
@@ -420,8 +421,8 @@ export default function UtrQueueTab({
             <option value="all">All Buses</option>
             {buses.map((b) => (
               <option key={b.id} value={b.id}>
-                {formatDateShort(b.travel_date)} · {formatTime12h(b.departure_time)} ·{' '}
-                {routeMap[b.route_id]?.code || b.route_id} #{b.bus_number || 1}
+                {formatBusLabel(b)} · {formatDateShort(b.travel_date)}{' '}
+                {formatTime12h(b.departure_time)} ({routeMap[b.route_id]?.code || b.route_id})
               </option>
             ))}
           </select>
@@ -600,7 +601,7 @@ export default function UtrQueueTab({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
                   <span>
                     {bus
-                      ? `${formatDateShort(bus.travel_date)} ${formatTime12h(bus.departure_time)} · ${route?.code || bus.route_id} Bus #${bus.bus_number || 1}`
+                      ? `${formatBusLabel(bus)} · ${formatDateShort(bus.travel_date)} ${formatTime12h(bus.departure_time)} · ${route?.code || bus.route_id}`
                       : 'Bus info unavailable'}{' '}
                     · {bk.drop_stop} ({bk.luggage || 'Standard'})
                   </span>
@@ -682,7 +683,7 @@ export default function UtrQueueTab({
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reopen Bus #{bus.bus_number || 1} to Open</span>
+                      <span>Reopen {formatBusLabel(bus)} to Open</span>
                     </button>
                   )}
                 </div>
@@ -723,9 +724,9 @@ export default function UtrQueueTab({
                   {proofModal.bus && (
                     <>
                       {' '}
-                      · {formatDateShort(proofModal.bus.travel_date)}{' '}
-                      {formatTime12h(proofModal.bus.departure_time)} · Bus #
-                      {proofModal.bus.bus_number || 1}
+                      · {formatBusLabel(proofModal.bus)} ·{' '}
+                      {formatDateShort(proofModal.bus.travel_date)}{' '}
+                      {formatTime12h(proofModal.bus.departure_time)}
                     </>
                   )}
                 </p>
@@ -823,7 +824,7 @@ export default function UtrQueueTab({
                 Reject booking on a FULL bus?
               </h3>
               <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] mt-1 leading-relaxed">
-                Bus #{rejectPrompt.bus.bus_number || 1} is currently marked{' '}
+                {formatBusLabel(rejectPrompt.bus)} is currently marked{' '}
                 <span className="font-mono-tabular font-semibold text-[#B45309] dark:text-[#F59E0B]">
                   full
                 </span>
@@ -1012,8 +1013,8 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
             <select value={busId} onChange={(e) => handleBusChange(e.target.value)} className={inputCls}>
               {buses.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {formatDateShort(b.travel_date)} · {formatTime12h(b.departure_time)} ·{' '}
-                  {routeMap[b.route_id]?.name || b.route_id} (Bus #{b.bus_number || 1})
+                  {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
+                  {formatTime12h(b.departure_time)} · {routeMap[b.route_id]?.name || b.route_id}
                 </option>
               ))}
             </select>

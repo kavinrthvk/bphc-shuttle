@@ -17,6 +17,8 @@ import { supabase, uploadToBusMedia } from '../../lib/supabase'
 import {
   BUS_STATUS_OPTIONS,
   DEFAULT_FEATURE_TAGS,
+  buildNextBusLabel,
+  formatBusLabel,
   formatDateWithDay,
   formatDuration,
   formatFare,
@@ -32,12 +34,13 @@ export default function BusesTab({
   routes,
   config,
   statsMap,
-  onDuplicateBus,
+  onBusDuplicated,
   onReload,
   onToast,
 }) {
   const [routeFilter, setRouteFilter] = useState('all')
-  const [editingBus, setEditingBus] = useState(null) // null | 'new' | busObj
+  // null | { mode: 'new' } | { mode: 'edit', bus } | { mode: 'duplicate', sourceBus, nextNum, nextLabel }
+  const [editorState, setEditorState] = useState(null)
   const [busyId, setBusyId] = useState('')
 
   const routeMap = useMemo(() => {
@@ -69,10 +72,11 @@ export default function BusesTab({
         .update({ status: nextStatus })
         .eq('id', bus.id)
       if (error) throw error
+      const label = formatBusLabel(bus)
       onToast(
         nextStatus === 'paused'
-          ? `Paused Bus #${bus.bus_number || 1}`
-          : `Resumed Bus #${bus.bus_number || 1} (open)`
+          ? `Paused ${label}`
+          : `Resumed ${label} (open)`
       )
       await onReload()
     } catch (err) {
@@ -80,6 +84,18 @@ export default function BusesTab({
     } finally {
       setBusyId('')
     }
+  }
+
+  const handleOpenDuplicateModal = (bus) => {
+    const slotKey = `${bus.route_id}|${bus.travel_date}|${bus.departure_time}`
+    const nextNum = (slotMaxBusMap[slotKey] || Number(bus.bus_number) || 1) + 1
+    const nextLabel = buildNextBusLabel(bus, nextNum)
+    setEditorState({
+      mode: 'duplicate',
+      sourceBus: bus,
+      nextNum,
+      nextLabel,
+    })
   }
 
   return (
@@ -115,7 +131,7 @@ export default function BusesTab({
 
         <button
           type="button"
-          onClick={() => setEditingBus('new')}
+          onClick={() => setEditorState({ mode: 'new' })}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -133,7 +149,7 @@ export default function BusesTab({
           </p>
           <button
             type="button"
-            onClick={() => setEditingBus('new')}
+            onClick={() => setEditorState({ mode: 'new' })}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] text-[13px] font-semibold px-4 py-2.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -149,6 +165,7 @@ export default function BusesTab({
             const waiting = Number(stats?.waitlist_count || 0)
             const photos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
             const isPaused = bus.status === 'paused'
+            const busLabel = formatBusLabel(bus)
 
             return (
               <div
@@ -159,7 +176,7 @@ export default function BusesTab({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
-                        Bus #{bus.bus_number || 1} · {route?.name || bus.route_id}
+                        {busLabel} · {route?.name || bus.route_id}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
@@ -184,7 +201,7 @@ export default function BusesTab({
 
                   <button
                     type="button"
-                    onClick={() => setEditingBus(bus)}
+                    onClick={() => setEditorState({ mode: 'edit', bus })}
                     className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-3 py-1.5 text-[12.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -275,16 +292,11 @@ export default function BusesTab({
                 <div className="px-4 py-3 border-t border-[#F1EFE8] dark:border-[#232220] flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onDuplicateBus(bus)}
+                    onClick={() => handleOpenDuplicateModal(bus)}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
-                    <span>
-                      + Add Bus #
-                      {(slotMaxBusMap[`${bus.route_id}|${bus.travel_date}|${bus.departure_time}`] ||
-                        Number(bus.bus_number) ||
-                        1) + 1}
-                    </span>
+                    <span>+ Add Bus</span>
                   </button>
 
                   <button
@@ -318,16 +330,23 @@ export default function BusesTab({
         </div>
       )}
 
-      {editingBus && (
+      {editorState && (
         <BusEditorModal
-          bus={editingBus === 'new' ? null : editingBus}
+          bus={editorState.mode === 'edit' ? editorState.bus : null}
+          duplicateFrom={editorState.mode === 'duplicate' ? editorState.sourceBus : null}
+          nextBusNumber={editorState.mode === 'duplicate' ? editorState.nextNum : 1}
+          defaultBusLabel={editorState.mode === 'duplicate' ? editorState.nextLabel : ''}
           routes={routes}
           config={config}
-          onClose={() => setEditingBus(null)}
-          onSaved={async (msg) => {
-            setEditingBus(null)
-            onToast(msg)
+          onClose={() => setEditorState(null)}
+          onSaved={async (msg, createdBus, sourceBus) => {
+            setEditorState(null)
             await onReload()
+            if (sourceBus && onBusDuplicated) {
+              onBusDuplicated(createdBus, sourceBus, msg)
+            } else {
+              onToast(msg)
+            }
           }}
         />
       )}
@@ -335,37 +354,52 @@ export default function BusesTab({
   )
 }
 
-function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
+function BusEditorModal({
+  bus,
+  duplicateFrom = null,
+  nextBusNumber = 1,
+  defaultBusLabel = '',
+  routes,
+  config,
+  onClose,
+  onSaved,
+}) {
   const isEdit = Boolean(bus?.id)
+  const seed = bus || duplicateFrom || null
 
-  const [routeId, setRouteId] = useState(bus?.route_id || routes[0]?.id || 'airport')
-  const [busNumber, setBusNumber] = useState(bus?.bus_number ?? 1)
-  const [travelDate, setTravelDate] = useState(bus?.travel_date || '2026-12-16')
+  const [routeId, setRouteId] = useState(seed?.route_id || routes[0]?.id || 'airport')
+  const [busNumber, setBusNumber] = useState(isEdit ? bus?.bus_number ?? 1 : nextBusNumber ?? 1)
+  const [busLabel, setBusLabel] = useState(
+    isEdit ? bus?.bus_label || '' : defaultBusLabel || ''
+  )
+  const [travelDate, setTravelDate] = useState(seed?.travel_date || '2026-12-16')
   const [departureTime, setDepartureTime] = useState(
-    bus?.departure_time ? toTimeInputValue(bus.departure_time) : '06:00'
+    seed?.departure_time ? toTimeInputValue(seed.departure_time) : '06:00'
   )
   const [arrivalTime, setArrivalTime] = useState(
-    bus?.arrival_time ? toTimeInputValue(bus.arrival_time) : '07:30'
+    seed?.arrival_time ? toTimeInputValue(seed.arrival_time) : '07:30'
   )
-  const [durationLabel, setDurationLabel] = useState(bus?.duration_label || '1h 30m')
-  const [boardingPoint, setBoardingPoint] = useState(bus?.boarding_point || 'BPHC Main Gate')
-  const [agencyName, setAgencyName] = useState(bus?.agency_name || 'Rishi Travels')
-  const [vehicleType, setVehicleType] = useState(bus?.vehicle_type || '13-Seater AC Urbania')
-  const [capacity, setCapacity] = useState(bus?.capacity ?? 13)
-  const [fare, setFare] = useState(bus?.fare ?? 380)
-  const [status, setStatus] = useState(bus?.status || 'open')
+  const [durationLabel, setDurationLabel] = useState(seed?.duration_label || '1h 30m')
+  const [boardingPoint, setBoardingPoint] = useState(seed?.boarding_point || 'BPHC Main Gate')
+  const [agencyName, setAgencyName] = useState(seed?.agency_name || 'Rishi Travels')
+  const [vehicleType, setVehicleType] = useState(seed?.vehicle_type || '13-Seater AC Urbania')
+  const [capacity, setCapacity] = useState(seed?.capacity ?? 13)
+  const [fare, setFare] = useState(seed?.fare ?? 380)
+  const [status, setStatus] = useState(isEdit ? bus?.status || 'open' : 'open')
   const [features, setFeatures] = useState(
-    Array.isArray(bus?.features) ? bus.features : ['AC', 'Pushback', 'Luggage']
+    Array.isArray(seed?.features) ? seed.features : ['AC', 'Pushback', 'Luggage']
   )
   const [customFeature, setCustomFeature] = useState('')
-  const [driverName, setDriverName] = useState(bus?.driver_name || '')
-  const [driverPhone, setDriverPhone] = useState(bus?.driver_phone || '')
-  const [busPlate, setBusPlate] = useState(bus?.bus_plate || '')
-  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(bus?.whatsapp_group_url || '')
-  const [coordinatorName, setCoordinatorName] = useState(bus?.coordinator_name || '')
-  const [coordinatorPhone, setCoordinatorPhone] = useState(bus?.coordinator_phone || '')
-  const [coordinatorAvatar, setCoordinatorAvatar] = useState(bus?.coordinator_avatar || '')
-  const [photos, setPhotos] = useState(Array.isArray(bus?.photos) ? bus.photos : [])
+  const [driverName, setDriverName] = useState(isEdit ? bus?.driver_name || '' : '')
+  const [driverPhone, setDriverPhone] = useState(isEdit ? bus?.driver_phone || '' : '')
+  const [busPlate, setBusPlate] = useState(isEdit ? bus?.bus_plate || '' : '')
+  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(
+    isEdit ? bus?.whatsapp_group_url || '' : ''
+  )
+  const [coordinatorName, setCoordinatorName] = useState(seed?.coordinator_name || '')
+  const [coordinatorPhone, setCoordinatorPhone] = useState(seed?.coordinator_phone || '')
+  const [coordinatorAvatar, setCoordinatorAvatar] = useState(seed?.coordinator_avatar || '')
+  const [photos, setPhotos] = useState(Array.isArray(seed?.photos) ? seed.photos : [])
 
   const [uploading, setUploading] = useState(false)
   const [uploadingCoordPhoto, setUploadingCoordPhoto] = useState(false)
@@ -440,6 +474,7 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
       const payload = {
         route_id: routeId,
         bus_number: Number(busNumber) || 1,
+        bus_label: busLabel.trim() || null,
         travel_date: travelDate,
         departure_time: departureTime,
         arrival_time: arrivalTime,
@@ -468,11 +503,20 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
           .update(payload)
           .eq('id', bus.id)
         if (updErr) throw updErr
-        await onSaved(`Updated Bus #${payload.bus_number}`)
+        await onSaved(`Updated ${formatBusLabel(payload)}`)
       } else {
-        const { error: insErr } = await supabase.from('shuttle_buses').insert(payload)
+        const { data: inserted, error: insErr } = await supabase
+          .from('shuttle_buses')
+          .insert(payload)
+          .select('*')
+          .single()
         if (insErr) throw insErr
-        await onSaved(`Created Bus #${payload.bus_number} (${payload.travel_date})`)
+        const savedBus = inserted || payload
+        await onSaved(
+          `Created ${formatBusLabel(savedBus)} (${payload.travel_date})`,
+          savedBus,
+          duplicateFrom
+        )
       }
     } catch (err) {
       setError(err?.message || 'Could not save bus details.')
@@ -496,7 +540,11 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
       >
         <div className="px-5 py-4 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-center justify-between shrink-0">
           <h3 className="text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-            {isEdit ? `Edit Bus #${bus.bus_number || 1}` : 'Create New Bus Slot'}
+            {isEdit
+              ? `Edit ${formatBusLabel(bus)}`
+              : duplicateFrom
+                ? `Add Bus from ${formatBusLabel(duplicateFrom)}`
+                : 'Create New Bus Slot'}
           </h3>
           <button
             type="button"
@@ -513,6 +561,24 @@ function BusEditorModal({ bus, routes, config, onClose, onSaved }) {
               {error}
             </div>
           )}
+
+          <div>
+            <label htmlFor="input-bus-label" className={labelCls}>
+              Bus Label
+            </label>
+            <input
+              id="input-bus-label"
+              type="text"
+              autoFocus={Boolean(duplicateFrom)}
+              value={busLabel}
+              onChange={(e) => setBusLabel(e.target.value)}
+              placeholder="e.g. Bus @16 #1 A or Bus @17 #1 RS"
+              className={`${inputCls} font-mono-tabular font-semibold`}
+            />
+            <p className="text-[11px] text-[#78756C] dark:text-[#9C9990] mt-1">
+              Primary name shown on bus cards, boarding passes, admin queues, and emails (falls back to Bus #{busNumber || 1} if blank).
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">

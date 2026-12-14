@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { buildNextBusLabel, formatBusLabel } from '../lib/format'
 import ThemeToggle from '../components/ThemeToggle'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
 import BusesTab from '../components/admin/BusesTab'
@@ -283,12 +284,20 @@ export default function AdminPage() {
           b.departure_time === bus.departure_time
       )
       const currentNum = Number(bus.bus_number) || 1
-      const maxNum = sameSlot.reduce(
-        (max, b) => Math.max(max, Number(b.bus_number) || 1),
-        currentNum
-      )
+      let latestSlotBus = bus
+      for (const b of sameSlot) {
+        if ((Number(b.bus_number) || 1) >= (Number(latestSlotBus?.bus_number) || 1)) {
+          latestSlotBus = b
+        }
+      }
+      const maxNum = Number(latestSlotBus?.bus_number) || currentNum
       const resolvedNewBusNumber =
         Number(overrides.newBusNumber) || (maxNum > currentNum ? maxNum : currentNum + 1)
+      const resolvedNewBusLabel =
+        (typeof overrides.newBusLabel === 'string' && overrides.newBusLabel.trim()) ||
+        (maxNum > currentNum && latestSlotBus
+          ? formatBusLabel(latestSlotBus)
+          : buildNextBusLabel(bus, resolvedNewBusNumber))
 
       const origin = window.location.origin || ''
       const bookingUrl =
@@ -305,6 +314,7 @@ export default function AdminPage() {
         body: JSON.stringify({
           busId: bus.id,
           newBusNumber: resolvedNewBusNumber,
+          newBusLabel: resolvedNewBusLabel,
           routeName: route?.name || bus.route_id || 'Shuttle',
           travelDate: bus.travel_date,
           departureTime: bus.departure_time,
@@ -335,7 +345,7 @@ export default function AdminPage() {
           )
         } else {
           showToast(
-            `Emailed ${sentCount} waitlisted student${sentCount > 1 ? 's' : ''} for Bus #${resolvedNewBusNumber}`
+            `Emailed ${sentCount} waitlisted student${sentCount > 1 ? 's' : ''} for ${resolvedNewBusLabel}`
           )
         }
       } else {
@@ -371,10 +381,12 @@ export default function AdminPage() {
         Number(bus.bus_number) || 1
       )
       const nextNum = maxNum + 1
+      const nextLabel = buildNextBusLabel(bus, nextNum)
 
       const { error } = await supabase.from('shuttle_buses').insert({
         route_id: bus.route_id,
         bus_number: nextNum,
+        bus_label: nextLabel,
         travel_date: bus.travel_date,
         departure_time: bus.departure_time,
         arrival_time: bus.arrival_time,
@@ -409,15 +421,41 @@ export default function AdminPage() {
         setWaitlistNotifyPrompt({
           bus,
           newBusNumber: nextNum,
+          newBusLabel: nextLabel,
           unnotifiedCount,
         })
       } else {
-        showToast(`Created Bus #${nextNum} for ${bus.travel_date} (${bus.departure_time})`)
+        showToast(`Created ${nextLabel} for ${bus.travel_date} (${bus.departure_time})`)
       }
     } catch (err) {
       showToast(err?.message || 'Failed to duplicate bus slot', 'error')
     }
   }
+
+  const handleBusCreatedFromDuplicate = useCallback(
+    (createdBus, sourceBus, fallbackMsg) => {
+      if (!sourceBus?.id) {
+        if (fallbackMsg) showToast(fallbackMsg)
+        return
+      }
+      const unnotifiedCount = waitlist.filter(
+        (entry) => entry.bus_id === sourceBus.id && !entry.notified
+      ).length
+      if (unnotifiedCount > 0) {
+        setToast(null)
+        setWaitlistNotifyPrompt({
+          bus: sourceBus,
+          newBusNumber:
+            Number(createdBus?.bus_number) || (Number(sourceBus.bus_number) || 1) + 1,
+          newBusLabel: formatBusLabel(createdBus),
+          unnotifiedCount,
+        })
+      } else if (fallbackMsg) {
+        showToast(fallbackMsg)
+      }
+    },
+    [waitlist, showToast]
+  )
 
   const pendingCount = useMemo(
     () => bookings.filter((b) => String(b.status || '').toLowerCase() === 'pending').length,
@@ -644,7 +682,7 @@ export default function AdminPage() {
                   <Mail className="w-4 h-4" />
                 </div>
                 <p className="text-[13px] font-semibold leading-snug">
-                  Bus #{waitlistNotifyPrompt.newBusNumber} added! Notify{' '}
+                  {waitlistNotifyPrompt.newBusLabel || `Bus #${waitlistNotifyPrompt.newBusNumber}`} added! Notify{' '}
                   {waitlistNotifyPrompt.unnotifiedCount} waitlisted student
                   {waitlistNotifyPrompt.unnotifiedCount === 1 ? '' : 's'} by email?
                 </p>
@@ -656,6 +694,7 @@ export default function AdminPage() {
                   onClick={() =>
                     handleEmailWaitlist(waitlistNotifyPrompt.bus, {
                       newBusNumber: waitlistNotifyPrompt.newBusNumber,
+                      newBusLabel: waitlistNotifyPrompt.newBusLabel,
                     })
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-bold text-[12px] px-3 py-2 transition cursor-pointer disabled:opacity-65"
@@ -728,7 +767,7 @@ export default function AdminPage() {
             routes={routes}
             config={config}
             statsMap={statsMap}
-            onDuplicateBus={handleDuplicateBus}
+            onBusDuplicated={handleBusCreatedFromDuplicate}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

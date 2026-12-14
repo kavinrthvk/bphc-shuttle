@@ -20,6 +20,7 @@ import { supabase } from '../../lib/supabase'
 import {
   copyToClipboard,
   downloadCsv,
+  formatBusLabel,
   formatDateShort,
   formatDateWithDay,
   formatTime12h,
@@ -180,7 +181,7 @@ export default function GateCheckInTab({
         const isVerified = status === 'verified' || status === 'confirmed'
         const bookedBus = busMap[booking.bus_id]
         const bookedRoute = bookedBus ? routeMap[bookedBus.route_id] : null
-        const busNum = bookedBus?.bus_number || 1
+        const busName = formatBusLabel(bookedBus)
         const seatLabel = padTwo(booking.seat_number)
 
         if (!isVerified) {
@@ -200,7 +201,7 @@ export default function GateCheckInTab({
           setScanResult({
             tone: 'red',
             headline: `Wrong bus — booked for ${bookedDate} ${bookedTime}`,
-            detail: `${booking.name} (${booking.bits_id}) · ${bookedRoute?.name || bookedBus?.route_id || 'Other route'} · Bus #${busNum} Seat ${seatLabel}`,
+            detail: `${booking.name} (${booking.bits_id}) · ${bookedRoute?.name || bookedBus?.route_id || 'Other route'} · ${busName} Seat ${seatLabel}`,
           })
           return
         }
@@ -210,7 +211,7 @@ export default function GateCheckInTab({
           setScanResult({
             tone: 'red',
             headline: 'ALREADY BOARDED — possible duplicate screenshot',
-            detail: `${booking.name} (${booking.bits_id}) · Bus #${busNum} Seat ${seatLabel} (${booking.pass_code || ''})`,
+            detail: `${booking.name} (${booking.bits_id}) · ${busName} Seat ${seatLabel} (${booking.pass_code || ''})`,
           })
           return
         }
@@ -230,7 +231,7 @@ export default function GateCheckInTab({
         vibrateFeedback([70])
         setScanResult({
           tone: 'green',
-          headline: `BOARDED — ${booking.name}, Bus #${busNum} Seat ${seatLabel}`,
+          headline: `BOARDED — ${booking.name}, ${busName} Seat ${seatLabel}`,
           detail: `${booking.bits_id} · Drop: ${booking.drop_stop} · Luggage: ${booking.luggage || 'Standard'}`,
         })
         await onReload()
@@ -312,7 +313,11 @@ export default function GateCheckInTab({
       bk.fare_paid ?? selectedBus.fare ?? '',
       bk.boarded ? 'YES' : 'NO',
     ])
-    const file = `bphc-shuttle-${selectedBus.travel_date}-bus${selectedBus.bus_number || 1}.csv`
+    const busSlug = formatBusLabel(selectedBus)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+    const file = `bphc-shuttle-${selectedBus.travel_date}-${busSlug || `bus${selectedBus.bus_number || 1}`}.csv`
     downloadCsv(file, headers, rows)
     onToast(`Exported ${manifest.length} passengers to CSV`)
   }
@@ -320,7 +325,7 @@ export default function GateCheckInTab({
   const handleCopyWhatsAppManifest = async () => {
     if (!selectedBus || isGateOnly) return
     const header = [
-      `🚌 *BPHC SHUTTLE MANIFEST — Bus #${padTwo(selectedBus.bus_number || 1)}*`,
+      `🚌 *BPHC SHUTTLE MANIFEST — ${formatBusLabel(selectedBus)}*`,
       `${selectedRoute?.name || selectedBus.route_id} · ${formatDateWithDay(selectedBus.travel_date)} · ${formatTime12h(selectedBus.departure_time)}`,
       selectedBus.vehicle_type
         ? `${selectedBus.vehicle_type} (${selectedBus.agency_name || ''})`
@@ -368,8 +373,8 @@ export default function GateCheckInTab({
           >
             {buses.map((b) => (
               <option key={b.id} value={b.id}>
-                {formatDateShort(b.travel_date)} · {formatTime12h(b.departure_time)} ·{' '}
-                {routeMap[b.route_id]?.name || b.route_id} — Bus #{b.bus_number || 1}
+                {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
+                {formatTime12h(b.departure_time)} · {routeMap[b.route_id]?.name || b.route_id}
               </option>
             ))}
           </select>

@@ -26,6 +26,7 @@ import {
   LUGGAGE_OPTIONS,
   buildUpiDeepLink,
   copyToClipboard,
+  formatBusLabel,
   formatDateWithDay,
   formatFare,
   formatTime12h,
@@ -310,8 +311,8 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 {bus.boarding_point || 'BPHC Main Gate'} → {route?.name || 'Shuttle'}
               </h2>
               <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
-                {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)} · Bus #
-                {bus.bus_number || 1} · {formatFare(bus.fare)}
+                {formatBusLabel(bus)} · {formatDateWithDay(bus.travel_date)} ·{' '}
+                {formatTime12h(bus.departure_time)} · {formatFare(bus.fare)}
               </p>
             </div>
 

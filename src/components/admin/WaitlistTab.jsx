@@ -11,7 +11,9 @@ import {
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
+  buildNextBusLabel,
   copyToClipboard,
+  formatBusLabel,
   formatDateWithDay,
   formatFare,
   formatTime12h,
@@ -41,12 +43,14 @@ export default function WaitlistTab({
     return m
   }, [routes])
 
-  const slotMaxBusMap = useMemo(() => {
+  const slotLatestBusMap = useMemo(() => {
     const m = {}
     for (const b of buses) {
       const key = `${b.route_id}|${b.travel_date}|${b.departure_time}`
       const num = Number(b.bus_number) || 1
-      m[key] = Math.max(m[key] || 0, num)
+      if (!m[key] || num >= (Number(m[key].bus_number) || 1)) {
+        m[key] = b
+      }
     }
     return m
   }, [buses])
@@ -77,10 +81,10 @@ export default function WaitlistTab({
     onToast(`Copied ${numbers.length} WhatsApp number${numbers.length > 1 ? 's' : ''}`)
   }
 
-  const handleCopyAlertMessage = async (bus, route, openBusNum) => {
+  const handleCopyAlertMessage = async (bus, route, openBusLabel) => {
     const siteUrl = window.location.origin
     const msg = [
-      `🚌 *BPHC Shuttle — Bus #${openBusNum} Now Open!*`,
+      `🚌 *BPHC Shuttle — ${openBusLabel} Now Open!*`,
       ``,
       `Route: ${route?.name || 'Shuttle'} (${bus?.boarding_point || 'BPHC Main Gate'})`,
       `Date: ${bus ? formatDateWithDay(bus.travel_date) : 'Upcoming'}`,
@@ -135,9 +139,14 @@ export default function WaitlistTab({
         const route = bus ? routeMap[bus.route_id] : null
         const slotKey = bus ? `${bus.route_id}|${bus.travel_date}|${bus.departure_time}` : ''
         const currentBusNum = Number(bus?.bus_number) || 1
-        const maxSlotNum = (slotKey && slotMaxBusMap[slotKey]) || currentBusNum
+        const latestSlotBus = (slotKey && slotLatestBusMap[slotKey]) || bus
+        const maxSlotNum = Number(latestSlotBus?.bus_number) || currentBusNum
         const nextAddBusNum = maxSlotNum + 1
         const openBusNumForEmail = maxSlotNum > currentBusNum ? maxSlotNum : currentBusNum + 1
+        const openBusLabelForEmail =
+          maxSlotNum > currentBusNum && latestSlotBus
+            ? formatBusLabel(latestSlotBus)
+            : buildNextBusLabel(bus, openBusNumForEmail)
         const unnotifiedCount = items.filter((entry) => !entry.notified).length
         const isEmailing = emailingBusId === busId
 
@@ -151,7 +160,8 @@ export default function WaitlistTab({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
-                    {route?.name || 'Shuttle Slot'} · Bus #{currentBusNum}
+                    {bus ? `${formatBusLabel(bus)} · ` : ''}
+                    {route?.name || 'Shuttle Slot'}
                   </h3>
                   {bus && (
                     <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
@@ -173,7 +183,10 @@ export default function WaitlistTab({
                     type="button"
                     disabled={unnotifiedCount === 0 || isEmailing}
                     onClick={() =>
-                      onEmailWaitlist(bus, { newBusNumber: openBusNumForEmail })
+                      onEmailWaitlist(bus, {
+                        newBusNumber: openBusNumForEmail,
+                        newBusLabel: openBusLabelForEmail,
+                      })
                     }
                     className={`inline-flex items-center gap-1.5 rounded-full font-semibold text-[12px] px-3.5 py-1.5 transition ${
                       unnotifiedCount > 0
@@ -208,7 +221,7 @@ export default function WaitlistTab({
 
                 <button
                   type="button"
-                  onClick={() => handleCopyAlertMessage(bus, route, openBusNumForEmail)}
+                  onClick={() => handleCopyAlertMessage(bus, route, openBusLabelForEmail)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
@@ -222,7 +235,7 @@ export default function WaitlistTab({
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
                   >
                     <CopyPlus className="w-3.5 h-3.5" />
-                    <span>+ Add Bus #{nextAddBusNum}</span>
+                    <span>+ Add Bus ({buildNextBusLabel(bus, nextAddBusNum)})</span>
                   </button>
                 )}
               </div>

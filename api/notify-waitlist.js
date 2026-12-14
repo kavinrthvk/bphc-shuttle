@@ -38,7 +38,7 @@ function formatDateReadable(isoDate) {
 
 function renderWaitlistOpenEmailHtml({
   studentName,
-  newBusNumber,
+  newBusLabel,
   routeName,
   travelDate,
   departureTime,
@@ -59,7 +59,7 @@ function renderWaitlistOpenEmailHtml({
           <tr>
             <td style="padding:26px 26px 18px;text-align:center;border-bottom:1px dashed #DFDDD4;">
               <div style="display:inline-block;background-color:#0F6E4A;color:#FFFFFF;font-family:monospace;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:5px 14px;border-radius:999px;">
-                NEW BUS OPEN &bull; BUS #${escapeHtml(newBusNumber)}
+                NEW BUS OPEN &bull; ${escapeHtml(newBusLabel).toUpperCase()}
               </div>
               <h1 style="margin:15px 0 4px;font-size:24px;font-weight:800;letter-spacing:-0.02em;color:#141413;">
                 BPHC &rarr; ${escapeHtml(routeName)}
@@ -75,7 +75,7 @@ function renderWaitlistOpenEmailHtml({
                 Hi <strong>${escapeHtml(greetingName)}</strong>,
               </p>
               <p style="margin:0 0 20px;font-size:14.5px;line-height:1.6;color:#4A4842;">
-                Good news &mdash; we just opened <strong>Bus #${escapeHtml(newBusNumber)}</strong> for <strong>${escapeHtml(routeName)}</strong> on <strong>${escapeHtml(travelDate)}</strong> at <strong>${escapeHtml(departureTime)}</strong> (<strong>&#8377;${escapeHtml(fareFormatted)}</strong>). Seats are first-come, first-served.
+                Good news &mdash; we just opened <strong>${escapeHtml(newBusLabel)}</strong> for <strong>${escapeHtml(routeName)}</strong> on <strong>${escapeHtml(travelDate)}</strong> at <strong>${escapeHtml(departureTime)}</strong> (<strong>&#8377;${escapeHtml(fareFormatted)}</strong>). Seats are first-come, first-served.
               </p>
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #EAE8E0;border-radius:12px;border-collapse:separate;background-color:#FAF9F5;margin-bottom:22px;">
@@ -86,7 +86,7 @@ function renderWaitlistOpenEmailHtml({
                   </td>
                   <td style="padding:12px 14px;width:50%;">
                     <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Bus &amp; Fare</div>
-                    <div style="font-family:monospace;font-size:14px;font-weight:700;color:#0F6E4A;margin-top:3px;">Bus #${escapeHtml(newBusNumber)} · &#8377;${escapeHtml(fareFormatted)}</div>
+                    <div style="font-family:monospace;font-size:14px;font-weight:700;color:#0F6E4A;margin-top:3px;">${escapeHtml(newBusLabel)} · &#8377;${escapeHtml(fareFormatted)}</div>
                   </td>
                 </tr>
               </table>
@@ -243,6 +243,12 @@ export default async function handler(req, res) {
     }
 
     const newBusNumber = Number(body.newBusNumber) || (Number(busRow?.bus_number) || 1) + 1
+    const baseBusLabel = typeof busRow?.bus_label === 'string' ? busRow.bus_label.trim() : ''
+    const fallbackNewBusLabel = baseBusLabel
+      ? `${baseBusLabel} (${newBusNumber})`
+      : `Bus #${newBusNumber}`
+    const newBusLabel =
+      (typeof body.newBusLabel === 'string' && body.newBusLabel.trim()) || fallbackNewBusLabel
     const routeName = String(body.routeName || fallbackRouteName || 'Shuttle').trim()
     const travelDate = formatDateReadable(body.travelDate || busRow?.travel_date || '')
     const departureTime = formatTime12h(body.departureTime || busRow?.departure_time || '')
@@ -252,7 +258,7 @@ export default async function handler(req, res) {
         ? body.bookingUrl.trim()
         : 'https://bphc-shuttle.vercel.app'
 
-    const subject = `New Bus Open: BPHC → ${routeName} (${travelDate} · ${departureTime})`
+    const subject = `New Bus Open (${newBusLabel}): BPHC → ${routeName} (${travelDate} · ${departureTime})`
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',
@@ -269,7 +275,7 @@ export default async function handler(req, res) {
       try {
         const html = renderWaitlistOpenEmailHtml({
           studentName: student.name,
-          newBusNumber,
+          newBusLabel,
           routeName,
           travelDate,
           departureTime,

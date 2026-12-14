@@ -41,6 +41,12 @@ function padTwo(num) {
   return String(num).padStart(2, '0')
 }
 
+function formatBusLabel(bus) {
+  const label = typeof bus?.bus_label === 'string' ? bus.bus_label.trim() : ''
+  if (label) return label
+  return `Bus #${bus?.bus_number || 1}`
+}
+
 function buildSupportWhatsAppUrl(config, siteOrigin) {
   const contacts = Array.isArray(config?.support_contacts) ? config.support_contacts : []
   const firstPhone =
@@ -64,7 +70,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
   const routeName = route?.name || 'Shuttle'
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
-  const busNum = `#${padTwo(bus?.bus_number || 1)}`
+  const busLabel = formatBusLabel(bus)
   const seatNum = padTwo(booking.seat_number)
   const boardingGate = bus?.boarding_point || 'BPHC Main Gate'
   const dropStop = booking.drop_stop || routeName
@@ -118,7 +124,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
                 <tr>
                   <td style="padding:12px 14px;border-bottom:1px solid #EAE8E0;border-right:1px solid #EAE8E0;">
                     <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Bus &amp; Seat</div>
-                    <div style="font-family:monospace;font-size:15px;font-weight:700;color:#141413;margin-top:3px;">Bus ${escapeHtml(busNum)} · Seat ${escapeHtml(seatNum)}</div>
+                    <div style="font-family:monospace;font-size:14px;font-weight:700;color:#141413;margin-top:3px;">${escapeHtml(busLabel)} · Seat ${escapeHtml(seatNum)}</div>
                   </td>
                   <td style="padding:12px 14px;border-bottom:1px solid #EAE8E0;">
                     <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Boarding Gate</div>
@@ -171,6 +177,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
   const routeName = route?.name || 'Shuttle'
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
+  const busLabel = formatBusLabel(bus)
   const supportWaUrl = buildSupportWhatsAppUrl(config, siteOrigin)
 
   return `<!doctype html>
@@ -190,7 +197,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
                 Action Needed on Your Shuttle Booking
               </h1>
               <p style="margin:0;font-size:13.5px;color:#6B6860;">
-                ${escapeHtml(routeName)} · ${escapeHtml(dateStr)} · ${escapeHtml(timeStr)}
+                ${escapeHtml(busLabel)} · ${escapeHtml(routeName)} · ${escapeHtml(dateStr)} · ${escapeHtml(timeStr)}
               </p>
             </td>
           </tr>

@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import {
   copyToClipboard,
+  formatBusLabel,
   formatFare,
   formatTicketDate,
   formatTime12h,
@@ -168,7 +169,7 @@ export default function PassPage() {
       `BPHC Shuttle Boarding Pass (${booking.pass_code || 'PASS'})`,
       `Route: BPHC → ${route?.code || route?.name || 'Shuttle'}`,
       `Date: ${bus ? formatTicketDate(bus.travel_date) : '-'} | Time: ${bus ? formatTime12h(bus.departure_time) : '-'}`,
-      `Bus: #${padTwo(bus?.bus_number || 1)} | Seat: ${padTwo(booking.seat_number)}`,
+      `Bus: ${formatBusLabel(bus)} | Seat: ${padTwo(booking.seat_number)}`,
       `Passenger: ${booking.name} (${booking.bits_id})`,
       `Drop: ${booking.drop_stop}`,
       bus?.driver_name ? `Driver: ${bus.driver_name} (${bus.driver_phone || ''})` : '',
@@ -341,10 +342,11 @@ export default function PassPage() {
             const coordinator = resolveCoordinator(bus, config)
             const highlightCoordinator =
               statusMeta.isVerified || isWithin24HoursOfDeparture(bus)
+            const busLabel = formatBusLabel(bus)
             const coordLinks = coordinator
               ? buildContactLinks(
                   coordinator.phone,
-                  `Hi ${coordinator.name}, I'm ${booking.name} (${booking.bits_id}, Pass ${booking.pass_code || ''}) on Bus #${padTwo(bus?.bus_number || 1)}.`
+                  `Hi ${coordinator.name}, I'm ${booking.name} (${booking.bits_id}, Pass ${booking.pass_code || ''}) on ${busLabel}.`
                 )
               : { tel: '', wa: '' }
 
@@ -418,8 +420,8 @@ export default function PassPage() {
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#78756C] dark:text-[#9C9990]">
                         Bus:
                       </p>
-                      <p className="font-mono-tabular text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1">
-                        #{padTwo(bus?.bus_number || 1)}
+                      <p className="font-mono-tabular text-[14.5px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1 leading-snug">
+                        {busLabel}
                       </p>
                     </div>
 

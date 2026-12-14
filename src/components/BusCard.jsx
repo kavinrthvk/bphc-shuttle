@@ -1,5 +1,5 @@
 import { ArrowRight, Bus } from 'lucide-react'
-import { formatDuration, formatFare, formatTime12h } from '../lib/format'
+import { formatBusLabel, formatDuration, formatFare, formatTime12h } from '../lib/format'
 
 export default function BusCard({
   bus,
@@ -26,6 +26,7 @@ export default function BusCard({
       : route?.name || 'Destination'
 
   const boardingLabel = bus.boarding_point || 'BPHC Main Gate'
+  const busLabel = formatBusLabel(bus)
   const vehicleAgency = [bus.vehicle_type, bus.agency_name].filter(Boolean).join(' • ')
 
   const isCompactDots = capacity > 17
@@ -57,16 +58,14 @@ export default function BusCard({
         {/* Route & Vehicle info */}
         <div className="mt-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug">
+            <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug min-w-0">
               {boardingLabel}{' '}
               <span className="text-[#78756C] dark:text-[#9C9990] font-normal">→</span>{' '}
               {routeDestination}
             </h2>
-            {Number(bus.bus_number) > 1 && (
-              <span className="shrink-0 font-mono-tabular text-[11px] font-semibold bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-2 py-0.5 rounded-md">
-                Bus #{bus.bus_number}
-              </span>
-            )}
+            <span className="shrink-0 font-mono-tabular text-[11px] font-semibold bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-2 py-0.5 rounded-md whitespace-nowrap">
+              {busLabel}
+            </span>
           </div>
 
           {vehicleAgency && (

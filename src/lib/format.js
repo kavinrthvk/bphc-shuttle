@@ -223,3 +223,32 @@ export function getDisplayRefundPolicy(rawPolicy) {
   }
   return trimmed
 }
+
+/**
+ * Return the primary display label for a bus:
+ * bus.bus_label if set, otherwise "Bus #<bus_number>".
+ */
+export function formatBusLabel(bus) {
+  const label = typeof bus?.bus_label === 'string' ? bus.bus_label.trim() : ''
+  if (label) return label
+  return `Bus #${bus?.bus_number || 1}`
+}
+
+/**
+ * Derive a sensible next label when duplicating a bus via "+ Add Bus":
+ * e.g. "Bus @16 #1 A" -> "Bus @16 #1 A (2)",
+ *      "Bus @16 #1 A (2)" -> "Bus @16 #1 A (3)",
+ *      or fallback to "Bus #<nextNum>".
+ */
+export function buildNextBusLabel(bus, nextNum = 2) {
+  const baseLabel = typeof bus?.bus_label === 'string' ? bus.bus_label.trim() : ''
+  if (!baseLabel) return `Bus #${nextNum}`
+  const suffixMatch = baseLabel.match(/^(.*?)\s*\((\d+)\)$/)
+  if (suffixMatch) {
+    const root = suffixMatch[1].trim()
+    const currentCopy = parseInt(suffixMatch[2], 10)
+    return `${root} (${Math.max(Number(nextNum) || 2, currentCopy + 1)})`
+  }
+  return `${baseLabel} (${Number(nextNum) || 2})`
+}
+

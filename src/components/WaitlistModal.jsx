@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, MessageCircle, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { formatDateWithDay, formatTime12h } from '../lib/format'
+import { buildNextBusLabel, formatBusLabel, formatDateWithDay, formatTime12h } from '../lib/format'
 
 export default function WaitlistModal({ bus, route, config, onClose, onJoined }) {
   const { user } = useAuth()
@@ -28,6 +28,8 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
   if (!bus) return null
 
   const nextBusNum = (Number(bus.bus_number) || 1) + 1
+  const currentBusLabel = formatBusLabel(bus)
+  const nextBusLabel = buildNextBusLabel(bus, nextBusNum)
   const whatsappUrl = config?.waitlist_whatsapp_url?.trim() || ''
 
   const handleSubmit = async (e) => {
@@ -87,7 +89,7 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
         <div className="px-5 pt-4 pb-3.5 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-start justify-between gap-3">
           <div>
             <span className="inline-block font-mono-tabular text-[11px] font-bold uppercase tracking-wider bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
-              Waitlist · Bus #{bus.bus_number || 1} Full
+              Waitlist · {currentBusLabel} Full
             </span>
             <h2
               id="waitlist-modal-title"
@@ -119,7 +121,7 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
 
               <div className="space-y-1.5">
                 <p className="text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                  You&apos;re on the waitlist — we&apos;ll WhatsApp you if we add Bus #{nextBusNum}
+                  You&apos;re on the waitlist — we&apos;ll WhatsApp you if we add {nextBusLabel}
                 </p>
                 <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990]">
                   We&apos;ll notify{' '}
@@ -223,7 +225,7 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
               </div>
 
               <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
-                No payment required now. If enough students join the waitlist, organizers open Bus #{nextBusNum} and ping you first on WhatsApp.
+                No payment required now. If enough students join the waitlist, organizers open {nextBusLabel} and ping you first on WhatsApp.
               </p>
 
               <div className="pt-1 flex items-center justify-end gap-2.5">
