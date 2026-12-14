@@ -30,7 +30,13 @@ const ALL_TABS = [
   { id: 'buses', label: 'Buses & Slots', icon: Bus, roles: ['owner', 'ops'] },
   { id: 'waitlist', label: 'Waitlist', icon: Users, roles: ['owner', 'ops'] },
   { id: 'checkin', label: 'Gate Check-In', icon: ClipboardCheck, roles: ['owner', 'ops', 'gate'] },
-  { id: 'settings', label: 'Settings & Team', icon: Settings, roles: ['owner'] },
+  {
+    id: 'settings',
+    label: 'Settings & Team',
+    opsLabel: 'Settings',
+    icon: Settings,
+    roles: ['owner', 'ops'],
+  },
 ]
 
 const ROLE_BADGE_STYLES = {
@@ -595,7 +601,7 @@ export default function AdminPage() {
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
+                    <span>{role !== 'owner' && tab.opsLabel ? tab.opsLabel : tab.label}</span>
                     {badge !== null && (
                       <span
                         className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
@@ -738,8 +744,9 @@ export default function AdminPage() {
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
-        ) : effectiveTab === 'settings' && role === 'owner' ? (
+        ) : effectiveTab === 'settings' && (role === 'owner' || role === 'ops') ? (
           <SettingsTeamTab
+            adminRole={role}
             config={config}
             routes={routes}
             admins={admins}

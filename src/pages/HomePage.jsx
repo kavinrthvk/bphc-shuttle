@@ -10,6 +10,7 @@ import BookingModal from '../components/BookingModal'
 import WaitlistModal from '../components/WaitlistModal'
 import PhotoLightbox from '../components/PhotoLightbox'
 import BottomNav from '../components/BottomNav'
+import SplashIntro from '../components/SplashIntro'
 
 const FALLBACK_DATES = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']
 
@@ -205,6 +206,11 @@ export default function HomePage() {
 
   return (
     <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
+      <SplashIntro
+        splashMode={config?.splash_mode}
+        totalBooked={totalBooked}
+        dataReady={!loading}
+      />
       <TopBar totalBooked={totalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-28">

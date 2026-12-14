@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
+  Eye,
   Headset,
   ImagePlus,
   Loader2,
   Plus,
   Save,
   Shield,
+  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -15,6 +18,25 @@ import { supabase, uploadToBusMedia } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { BITS_DOMAIN, isBitsEmail } from '../../lib/format'
 import PersonAvatar from '../PersonAvatar'
+import { SPLASH_SEEN_KEY } from '../SplashIntro'
+
+const SPLASH_OPTIONS = [
+  {
+    value: 'tagline',
+    label: 'Tagline',
+    hint: 'Shows “Skip the cab hunt.” editorial reveal with the gliding shuttle bar.',
+  },
+  {
+    value: 'live_count',
+    label: 'Live Count',
+    hint: 'Counts up total booked seats live (automatically falls back to Tagline while bookings are 0).',
+  },
+  {
+    value: 'off',
+    label: 'Off',
+    hint: 'Skips the intro overlay so students land directly on the shuttle schedule.',
+  },
+]
 
 const ROLE_OPTIONS = [
   {
@@ -51,7 +73,13 @@ function normalizeContacts(raw) {
   }))
 }
 
+function normalizeSplashModeValue(val) {
+  const clean = typeof val === 'string' ? val.trim().toLowerCase() : ''
+  return SPLASH_OPTIONS.some((o) => o.value === clean) ? clean : 'tagline'
+}
+
 export default function SettingsTeamTab({
+  adminRole = 'owner',
   config,
   routes,
   admins,
@@ -59,6 +87,14 @@ export default function SettingsTeamTab({
   onToast,
 }) {
   const { user } = useAuth()
+  const navigate = useNavigate()
+  const isOwner = adminRole === 'owner'
+
+  // Splash Intro state (visible to owner & ops)
+  const [splashMode, setSplashMode] = useState(() =>
+    normalizeSplashModeValue(config?.splash_mode)
+  )
+  const [savingSplash, setSavingSplash] = useState(false)
 
   // Config state
   const [upiId, setUpiId] = useState(config?.upi_id || '')
@@ -98,6 +134,7 @@ export default function SettingsTeamTab({
 
   useEffect(() => {
     if (!config) return
+    setSplashMode(normalizeSplashModeValue(config.splash_mode))
     setUpiId(config.upi_id || '')
     setQrUrl(config.qr_url || '')
     setWaitlistWhatsappUrl(config.waitlist_whatsapp_url || '')
@@ -108,6 +145,40 @@ export default function SettingsTeamTab({
     setDefaultCoordPhone(config.default_coordinator_phone || '')
     setDefaultCoordAvatar(config.default_coordinator_avatar || '')
   }, [config])
+
+  const handleSelectSplashMode = async (nextMode) => {
+    if (savingSplash || nextMode === splashMode) return
+    const previousMode = splashMode
+    setSplashMode(nextMode)
+    setSavingSplash(true)
+    try {
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          splash_mode: nextMode,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+      if (error) throw error
+      const opt = SPLASH_OPTIONS.find((o) => o.value === nextMode)
+      onToast(`Splash Intro set to ${opt?.label || nextMode}`)
+      await onReload()
+    } catch (err) {
+      setSplashMode(previousMode)
+      onToast(err?.message || 'Could not update Splash Intro mode', 'error')
+    } finally {
+      setSavingSplash(false)
+    }
+  }
+
+  const handlePreviewSplash = () => {
+    try {
+      sessionStorage.removeItem(SPLASH_SEEN_KEY)
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/')
+  }
 
   const handleQrUpload = async (e) => {
     const file = e.target.files?.[0]
@@ -136,6 +207,7 @@ export default function SettingsTeamTab({
         waitlist_whatsapp_url: waitlistWhatsappUrl.trim(),
         support_whatsapp: supportWhatsapp.trim(),
         refund_policy: refundPolicy.trim(),
+        splash_mode: splashMode,
         updated_at: new Date().toISOString(),
       })
       if (error) throw error
@@ -303,8 +375,80 @@ export default function SettingsTeamTab({
     'w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC] px-3 py-2 text-[13.5px] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]'
   const labelCls = 'block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1'
 
+  const activeSplashOption =
+    SPLASH_OPTIONS.find((opt) => opt.value === splashMode) || SPLASH_OPTIONS[0]
+
   return (
     <div className="space-y-5">
+      {/* 0. Splash Intro (Visible to Owner & Ops) */}
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926] flex items-start sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+              <span>Splash Intro</span>
+            </h3>
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+              2-second full-screen welcome overlay shown once per session on{' '}
+              <code className="font-mono-tabular">/</code>.
+            </p>
+          </div>
+
+          <button
+            id="btn-preview-splash"
+            type="button"
+            onClick={handlePreviewSplash}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] text-[12px] font-semibold px-3 py-1.5 transition cursor-pointer"
+            title="Clear session flag and preview the Splash Intro on /"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+            <span>Preview</span>
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3">
+          <div
+            role="radiogroup"
+            aria-label="Splash Intro mode"
+            className="bg-[#ECEAE3] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] p-1 rounded-xl grid grid-cols-3 gap-1"
+          >
+            {SPLASH_OPTIONS.map((opt) => {
+              const active = splashMode === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  id={`splash-mode-${opt.value}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={savingSplash}
+                  onClick={() => handleSelectSplashMode(opt.value)}
+                  className={`rounded-lg py-2 px-2.5 text-[12.5px] font-semibold transition cursor-pointer disabled:opacity-70 ${
+                    active
+                      ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
+                      : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+            <span>{activeSplashOption.hint}</span>
+            {savingSplash && (
+              <span className="shrink-0 inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Saving...</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {isOwner && (
+        <>
       {/* 1. Payment, WhatsApp & Policy Config */}
       <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
         <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
@@ -877,6 +1021,8 @@ export default function SettingsTeamTab({
             await onReload()
           }}
         />
+      )}
+        </>
       )}
     </div>
   )
