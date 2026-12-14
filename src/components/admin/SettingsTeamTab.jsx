@@ -12,6 +12,7 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react'
 import { supabase, uploadToBusMedia } from '../../lib/supabase'
@@ -90,11 +91,15 @@ export default function SettingsTeamTab({
   const navigate = useNavigate()
   const isOwner = adminRole === 'owner'
 
-  // Splash Intro state (visible to owner & ops)
+  // Splash Intro & Group Charter state (visible to owner & ops)
   const [splashMode, setSplashMode] = useState(() =>
     normalizeSplashModeValue(config?.splash_mode)
   )
   const [savingSplash, setSavingSplash] = useState(false)
+  const [minGroupSize, setMinGroupSize] = useState(() =>
+    String(Math.max(1, Number(config?.min_group_size) || 12))
+  )
+  const [savingMinGroup, setSavingMinGroup] = useState(false)
 
   // Config state
   const [upiId, setUpiId] = useState(config?.upi_id || '')
@@ -135,6 +140,7 @@ export default function SettingsTeamTab({
   useEffect(() => {
     if (!config) return
     setSplashMode(normalizeSplashModeValue(config.splash_mode))
+    setMinGroupSize(String(Math.max(1, Number(config.min_group_size) || 12)))
     setUpiId(config.upi_id || '')
     setQrUrl(config.qr_url || '')
     setWaitlistWhatsappUrl(config.waitlist_whatsapp_url || '')
@@ -180,6 +186,33 @@ export default function SettingsTeamTab({
     navigate('/')
   }
 
+  const handleSaveMinGroupSize = async (e) => {
+    e.preventDefault()
+    const parsed = Math.round(Number(minGroupSize))
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100) {
+      onToast('Enter a valid minimum group size between 1 and 100', 'error')
+      return
+    }
+    setSavingMinGroup(true)
+    try {
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          min_group_size: parsed,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+      if (error) throw error
+      setMinGroupSize(String(parsed))
+      onToast(`Minimum group request size updated to ${parsed}+`)
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not update minimum group size', 'error')
+    } finally {
+      setSavingMinGroup(false)
+    }
+  }
+
   const handleQrUpload = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -200,6 +233,7 @@ export default function SettingsTeamTab({
     e.preventDefault()
     setSavingConfig(true)
     try {
+      const parsedMinGroup = Math.max(1, Math.round(Number(minGroupSize) || 12))
       const { error } = await supabase.from('shuttle_config').upsert({
         id: 1,
         upi_id: upiId.trim(),
@@ -208,6 +242,7 @@ export default function SettingsTeamTab({
         support_whatsapp: supportWhatsapp.trim(),
         refund_policy: refundPolicy.trim(),
         splash_mode: splashMode,
+        min_group_size: parsedMinGroup,
         updated_at: new Date().toISOString(),
       })
       if (error) throw error
@@ -445,6 +480,54 @@ export default function SettingsTeamTab({
             )}
           </div>
         </div>
+      </section>
+
+      {/* 0b. Group Charter Minimum Size (Visible to Owner & Ops) */}
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] border-b border-[#ECEAE3] dark:border-[#2A2926]">
+          <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-1.5">
+            <Users className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+            <span>Minimum Group Request Size</span>
+          </h3>
+          <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+            Updates the Group Charter card heading and form minimum live on{' '}
+            <code className="font-mono-tabular">/</code>.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSaveMinGroupSize}
+          className="p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3"
+        >
+          <div className="flex-1 max-w-[240px]">
+            <label htmlFor="input-min-group-size" className={labelCls}>
+              Minimum Passengers (min_group_size)
+            </label>
+            <input
+              id="input-min-group-size"
+              type="number"
+              min={1}
+              max={100}
+              required
+              value={minGroupSize}
+              onChange={(e) => setMinGroupSize(e.target.value)}
+              className={`${inputCls} font-mono-tabular font-bold text-[15px]`}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingMinGroup}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] disabled:opacity-50 text-white dark:text-[#141413] font-semibold text-[13px] px-4 py-2.5 transition cursor-pointer"
+          >
+            {savingMinGroup ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            <span>Save Minimum</span>
+          </button>
+        </form>
       </section>
 
       {isOwner && (

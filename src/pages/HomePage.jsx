@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bus, Calendar, MessageCircle, RefreshCw, Shield } from 'lucide-react'
+import { ArrowRight, Bus, Calendar, MessageCircle, RefreshCw, Shield, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -13,6 +13,7 @@ import TopBar from '../components/TopBar'
 import BusCard from '../components/BusCard'
 import BookingModal from '../components/BookingModal'
 import WaitlistModal from '../components/WaitlistModal'
+import GroupRequestModal from '../components/GroupRequestModal'
 import PhotoLightbox from '../components/PhotoLightbox'
 import BottomNav from '../components/BottomNav'
 import SplashIntro from '../components/SplashIntro'
@@ -35,6 +36,7 @@ export default function HomePage() {
 
   const [bookingTarget, setBookingTarget] = useState(null)
   const [waitlistTarget, setWaitlistTarget] = useState(null)
+  const [groupRequestOpen, setGroupRequestOpen] = useState(false)
   const [lightbox, setLightbox] = useState({ photos: [], index: 0, title: '' })
 
   const fetchData = useCallback(async ({ silent = false } = {}) => {
@@ -133,11 +135,18 @@ export default function HomePage() {
     })
   }, [availableDates, buses, selectedRouteId])
 
-  // Resume pending booking/waitlist modal right after Google OAuth redirect
+  // Resume pending booking/waitlist/group-request modal right after Google OAuth redirect
   useEffect(() => {
-    if (!user || loading || !buses.length) return
+    if (!user || loading) return
     const pending = consumePendingAction()
     if (!pending) return
+
+    if (pending.action === 'group_request') {
+      setGroupRequestOpen(true)
+      return
+    }
+
+    if (!buses.length) return
 
     if (pending.action === 'book' && pending.busId) {
       const targetBus = buses.find((b) => b.id === pending.busId)
@@ -157,6 +166,8 @@ export default function HomePage() {
       }
     }
   }, [user, loading, buses, routes, consumePendingAction])
+
+  const minGroupSize = Math.max(1, Number(config?.min_group_size) || 12)
 
   const totalBooked = useMemo(() => {
     return Object.values(statsMap).reduce(
@@ -207,6 +218,18 @@ export default function HomePage() {
       return
     }
     setWaitlistTarget({ bus, route })
+  }
+
+  const handleGroupRequestClick = () => {
+    if (!user) {
+      openAuthPrompt(
+        'Sign in with your BITS Hyderabad Google account to request a dedicated group shuttle.',
+        { action: 'group_request' },
+        '/'
+      )
+      return
+    }
+    setGroupRequestOpen(true)
   }
 
   return (
@@ -387,6 +410,42 @@ export default function HomePage() {
           )}
         </section>
 
+        {/* Editorial Group Charter Card (Below all buses) */}
+        <section
+          aria-label="Group charter request"
+          className="mt-5 bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_1px_3px_rgba(20,20,19,0.04)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.35)] overflow-hidden"
+        >
+          <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0 space-y-1.5">
+              <div className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                <span className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#0F6E4A] dark:text-[#10B981]">
+                  GROUP CHARTER
+                </span>
+              </div>
+
+              <h2 className="text-[18px] sm:text-[19px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-snug">
+                Travelling in a group of {minGroupSize}+?
+              </h2>
+
+              <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
+                Request a dedicated AC shuttle for your exact departure time.
+              </p>
+            </div>
+
+            <button
+              id="btn-request-group-bus"
+              type="button"
+              onClick={handleGroupRequestClick}
+              className="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] px-4 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A]" />
+              <span>Request Group Bus</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+
         {/* Subtle Transit Policy & Support Footer */}
         <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926] text-[12px] text-[#78756C] dark:text-[#9C9990] space-y-2">
           <p className="leading-relaxed">
@@ -434,6 +493,14 @@ export default function HomePage() {
           config={config}
           onClose={() => setWaitlistTarget(null)}
           onJoined={() => fetchData({ silent: true })}
+        />
+      )}
+
+      {groupRequestOpen && (
+        <GroupRequestModal
+          minGroupSize={minGroupSize}
+          defaultDate={selectedDate}
+          onClose={() => setGroupRequestOpen(false)}
         />
       )}
 

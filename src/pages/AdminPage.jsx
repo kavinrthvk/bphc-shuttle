@@ -9,6 +9,7 @@ import {
   Clock,
   Loader2,
   Mail,
+  MessagesSquare,
   RefreshCw,
   Settings,
   Shield,
@@ -23,6 +24,7 @@ import ThemeToggle from '../components/ThemeToggle'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
 import BusesTab from '../components/admin/BusesTab'
 import WaitlistTab from '../components/admin/WaitlistTab'
+import GroupRequestsTab from '../components/admin/GroupRequestsTab'
 import GateCheckInTab from '../components/admin/GateCheckInTab'
 import SettingsTeamTab from '../components/admin/SettingsTeamTab'
 
@@ -30,6 +32,12 @@ const ALL_TABS = [
   { id: 'utr', label: 'Verification Queue', icon: Clock, roles: ['owner', 'ops'] },
   { id: 'buses', label: 'Buses & Slots', icon: Bus, roles: ['owner', 'ops'] },
   { id: 'waitlist', label: 'Waitlist', icon: Users, roles: ['owner', 'ops'] },
+  {
+    id: 'group_requests',
+    label: 'Group Requests',
+    icon: MessagesSquare,
+    roles: ['owner', 'ops'],
+  },
   { id: 'checkin', label: 'Gate Check-In', icon: ClipboardCheck, roles: ['owner', 'ops', 'gate'] },
   {
     id: 'settings',
@@ -75,6 +83,7 @@ export default function AdminPage() {
   const [buses, setBuses] = useState([])
   const [bookings, setBookings] = useState([])
   const [waitlist, setWaitlist] = useState([])
+  const [groupRequests, setGroupRequests] = useState([])
   const [config, setConfig] = useState(null)
   const [admins, setAdmins] = useState([])
   const [statsMap, setStatsMap] = useState({})
@@ -185,6 +194,7 @@ export default function AdminPage() {
           busesRes,
           bookingsRes,
           waitlistRes,
+          groupRequestsRes,
           configRes,
           adminsRes,
           statsRes,
@@ -207,6 +217,12 @@ export default function AdminPage() {
                 .select('*')
                 .order('created_at', { ascending: true }),
           isGate
+            ? Promise.resolve({ data: [] })
+            : supabase
+                .from('shuttle_group_requests')
+                .select('*')
+                .order('created_at', { ascending: false }),
+          isGate
             ? Promise.resolve({ data: null })
             : supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
           isOwner
@@ -219,6 +235,7 @@ export default function AdminPage() {
         setBuses(busesRes.data || [])
         setBookings(bookingsRes.data || [])
         setWaitlist(waitlistRes.data || [])
+        setGroupRequests(groupRequestsRes.data || [])
         setConfig(configRes.data || null)
         setAdmins(adminsRes.data || [])
 
@@ -257,6 +274,13 @@ export default function AdminPage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_waitlist' }, () => {
         if (role !== 'gate') fetchAll({ silent: true })
       })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shuttle_group_requests' },
+        () => {
+          if (role !== 'gate') fetchAll({ silent: true })
+        }
+      )
       .subscribe()
 
     return () => {
@@ -462,6 +486,12 @@ export default function AdminPage() {
     [bookings]
   )
 
+  const newGroupRequestCount = useMemo(
+    () =>
+      groupRequests.filter((r) => String(r.status || 'new').toLowerCase() === 'new').length,
+    [groupRequests]
+  )
+
   // Auth & Role Gate
   if (authLoading || (user && (adminLoading || roleLoading))) {
     return (
@@ -623,7 +653,9 @@ export default function AdminPage() {
                     ? pendingCount
                     : tab.id === 'waitlist' && waitlist.length > 0
                       ? waitlist.length
-                      : null
+                      : tab.id === 'group_requests' && newGroupRequestCount > 0
+                        ? newGroupRequestCount
+                        : null
 
                 return (
                   <button
@@ -644,7 +676,7 @@ export default function AdminPage() {
                         className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
                           active
                             ? 'bg-white/20 dark:bg-[#141413]/15 text-white dark:text-[#141413]'
-                            : tab.id === 'utr'
+                            : tab.id === 'utr' || tab.id === 'group_requests'
                               ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#F59E0B]'
                               : 'bg-[#ECEAE3] dark:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC]'
                         }`}
@@ -779,6 +811,12 @@ export default function AdminPage() {
             onDuplicateBus={handleDuplicateBus}
             onEmailWaitlist={handleEmailWaitlist}
             emailingBusId={emailingBusId}
+            onReload={() => fetchAll({ silent: true })}
+            onToast={showToast}
+          />
+        ) : effectiveTab === 'group_requests' && (role === 'owner' || role === 'ops') ? (
+          <GroupRequestsTab
+            requests={groupRequests}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
