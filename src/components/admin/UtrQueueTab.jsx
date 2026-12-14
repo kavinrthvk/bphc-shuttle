@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
+  ChevronDown,
+  Clock,
   Copy,
   ExternalLink,
   Image as ImageIcon,
@@ -23,6 +25,7 @@ import {
   formatTime12h,
   generatePassCode,
   padTwo,
+  parseTimeToMinutes,
 } from '../../lib/format'
 import PersonAvatar from '../PersonAvatar'
 
@@ -33,6 +36,7 @@ export default function UtrQueueTab({
   buses,
   routes,
   config,
+  statsMap = {},
   waitlistCount,
   onReload,
   onToast,
@@ -45,6 +49,7 @@ export default function UtrQueueTab({
   const [busyId, setBusyId] = useState('')
   const [rejectPrompt, setRejectPrompt] = useState(null) // { booking, bus }
   const [manualOpen, setManualOpen] = useState(false)
+  const [expandedOverrides, setExpandedOverrides] = useState({}) // { [busKey]: boolean }
 
   // Signed URL cache for private `payment-proofs` screenshots
   const [signedUrls, setSignedUrls] = useState({})
@@ -176,11 +181,13 @@ export default function UtrQueueTab({
     let totalBooked = 0
     let pending = 0
     let verified = 0
+    let waitlisted = 0
+    let rejected = 0
     let collected = 0
 
     for (const bk of bookings) {
       const st = String(bk.status || 'pending').toLowerCase()
-      if (st !== 'rejected' && st !== 'cancelled') {
+      if (st !== 'rejected' && st !== 'cancelled' && st !== 'waitlisted') {
         totalBooked += 1
       }
       if (st === 'pending') pending += 1
@@ -188,8 +195,10 @@ export default function UtrQueueTab({
         verified += 1
         collected += Number(bk.fare_paid || busMap[bk.bus_id]?.fare || 0)
       }
+      if (st === 'waitlisted') waitlisted += 1
+      if (st === 'rejected' || st === 'cancelled') rejected += 1
     }
-    return { totalBooked, pending, verified, collected }
+    return { totalBooked, pending, verified, waitlisted, rejected, collected }
   }, [bookings, busMap])
 
   const filtered = useMemo(() => {
@@ -197,7 +206,15 @@ export default function UtrQueueTab({
     return bookings.filter((bk) => {
       if (busFilter !== 'all' && bk.bus_id !== busFilter) return false
       const st = String(bk.status || 'pending').toLowerCase()
-      if (statusFilter !== 'all' && st !== statusFilter) return false
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'verified') {
+          if (st !== 'verified' && st !== 'confirmed') return false
+        } else if (statusFilter === 'rejected') {
+          if (st !== 'rejected' && st !== 'cancelled') return false
+        } else if (st !== statusFilter) {
+          return false
+        }
+      }
       if (!q) return true
       return (
         String(bk.utr || '').toLowerCase().includes(q) ||
@@ -208,6 +225,102 @@ export default function UtrQueueTab({
       )
     })
   }, [bookings, busFilter, statusFilter, search])
+
+  const busBookingCountsMap = useMemo(() => {
+    const map = {}
+    for (const bk of bookings) {
+      const key = bk.bus_id || '__unassigned__'
+      if (!map[key]) {
+        map[key] = { activeBooked: 0, pending: 0 }
+      }
+      const st = String(bk.status || 'pending').toLowerCase()
+      if (st !== 'rejected' && st !== 'cancelled' && st !== 'waitlisted') {
+        map[key].activeBooked += 1
+      }
+      if (st === 'pending') {
+        map[key].pending += 1
+      }
+    }
+    return map
+  }, [bookings])
+
+  const groupedByBus = useMemo(() => {
+    const map = new Map()
+    for (const bk of filtered) {
+      const key = bk.bus_id || '__unassigned__'
+      if (!map.has(key)) {
+        map.set(key, [])
+      }
+      map.get(key).push(bk)
+    }
+
+    const groups = Array.from(map.entries()).map(([key, items]) => {
+      const bus = key === '__unassigned__' ? null : busMap[key] || null
+      const route = bus ? routeMap[bus.route_id] || null : null
+      const counts = busBookingCountsMap[key] || { activeBooked: 0, pending: 0 }
+      const liveStat = bus ? statsMap?.[bus.id] : null
+      const bookedCount =
+        liveStat?.booked_count !== undefined && liveStat?.booked_count !== null
+          ? Number(liveStat.booked_count)
+          : counts.activeBooked
+      const pendingCount = counts.pending
+      const sortedItems = [...items].sort((a, b) => {
+        const aPending = String(a.status || 'pending').toLowerCase() === 'pending' ? 0 : 1
+        const bPending = String(b.status || 'pending').toLowerCase() === 'pending' ? 0 : 1
+        if (aPending !== bPending) return aPending - bPending
+        return String(b.created_at || '').localeCompare(String(a.created_at || ''))
+      })
+
+      return {
+        key,
+        bus,
+        route,
+        items: sortedItems,
+        bookedCount,
+        capacity: Number(bus?.capacity || 0),
+        pendingCount,
+      }
+    })
+
+    groups.sort((a, b) => {
+      const aHasPending = a.pendingCount > 0 ? 1 : 0
+      const bHasPending = b.pendingCount > 0 ? 1 : 0
+      if (aHasPending !== bHasPending) return bHasPending - aHasPending
+      if (a.pendingCount !== b.pendingCount && a.pendingCount > 0) {
+        return b.pendingCount - a.pendingCount
+      }
+      if (!a.bus && b.bus) return 1
+      if (a.bus && !b.bus) return -1
+      if (!a.bus && !b.bus) return 0
+      const dateCmp = String(a.bus.travel_date || '').localeCompare(String(b.bus.travel_date || ''))
+      if (dateCmp !== 0) return dateCmp
+      const aMins = parseTimeToMinutes(a.bus.departure_time) ?? 0
+      const bMins = parseTimeToMinutes(b.bus.departure_time) ?? 0
+      if (aMins !== bMins) return aMins - bMins
+      return (Number(a.bus.bus_number) || 0) - (Number(b.bus.bus_number) || 0)
+    })
+
+    return groups
+  }, [filtered, busMap, routeMap, busBookingCountsMap, statsMap])
+
+  const isNarrowedFilter =
+    statusFilter !== 'all' || busFilter !== 'all' || search.trim().length > 0
+
+  const isGroupExpanded = (group) => {
+    if (expandedOverrides[group.key] !== undefined) {
+      return expandedOverrides[group.key]
+    }
+    if (isNarrowedFilter) return true
+    return group.pendingCount > 0
+  }
+
+  const toggleGroupExpanded = (group) => {
+    const current = isGroupExpanded(group)
+    setExpandedOverrides((prev) => ({
+      ...prev,
+      [group.key]: !current,
+    }))
+  }
 
   const triggerStatusEmail = async (bookingId, status, labelPrefix) => {
     try {
@@ -292,6 +405,87 @@ export default function UtrQueueTab({
       triggerStatusEmail(booking.id, 'verified', 'Verified')
     } catch (err) {
       onToast(err?.message || 'Failed to approve booking', 'error')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const handleWaitlist = async (booking) => {
+    setBusyId(booking.id)
+    if (proofModal?.booking?.id === booking.id) {
+      setProofModal(null)
+    }
+    try {
+      // 1. Update booking status to 'waitlisted' (frees seat in live availability)
+      const { error: updErr } = await supabase
+        .from('shuttle_bookings')
+        .update({ status: 'waitlisted' })
+        .eq('id', booking.id)
+      if (updErr) throw updErr
+
+      // 2. Sync student into shuttle_waitlist without creating duplicates
+      let waitlistSyncErr = null
+      if (booking.bus_id) {
+        const cleanEmail = String(booking.student_email || '').trim().toLowerCase()
+        let existingWl = null
+
+        if (cleanEmail) {
+          const { data: byEmail } = await supabase
+            .from('shuttle_waitlist')
+            .select('id, notified')
+            .eq('bus_id', booking.bus_id)
+            .ilike('student_email', cleanEmail)
+            .limit(1)
+            .maybeSingle()
+          if (byEmail) existingWl = byEmail
+        }
+
+        if (!existingWl && booking.user_id) {
+          const { data: byUser } = await supabase
+            .from('shuttle_waitlist')
+            .select('id, notified')
+            .eq('bus_id', booking.bus_id)
+            .eq('user_id', booking.user_id)
+            .limit(1)
+            .maybeSingle()
+          if (byUser) existingWl = byUser
+        }
+
+        if (!existingWl) {
+          const { error: wlErr } = await supabase.from('shuttle_waitlist').insert({
+            bus_id: booking.bus_id,
+            user_id: booking.user_id || null,
+            name: booking.name || 'Student',
+            student_email: cleanEmail || null,
+            bits_id: booking.bits_id || '',
+            phone: booking.phone || '',
+            drop_stop: booking.drop_stop || '',
+            notified: false,
+          })
+          if (wlErr && wlErr.code !== '23505') {
+            waitlistSyncErr = wlErr
+          }
+        } else if (existingWl.notified) {
+          await supabase
+            .from('shuttle_waitlist')
+            .update({ notified: false })
+            .eq('id', existingWl.id)
+        }
+      }
+
+      await onReload()
+
+      if (waitlistSyncErr) {
+        onToast(
+          `Moved to Waitlist (waitlist sync failed: ${waitlistSyncErr.message || 'unknown error'})`,
+          'error'
+        )
+      }
+
+      // 3. Send reassuring waitlisted status email
+      triggerStatusEmail(booking.id, 'waitlisted', 'Moved to Waitlist')
+    } catch (err) {
+      onToast(err?.message || 'Failed to move booking to waitlist', 'error')
     } finally {
       setBusyId('')
     }
@@ -445,10 +639,8 @@ export default function UtrQueueTab({
               { id: 'all', label: `All (${bookings.length})` },
               { id: 'pending', label: `Pending (${kpis.pending})` },
               { id: 'verified', label: `Verified (${kpis.verified})` },
-              {
-                id: 'rejected',
-                label: `Rejected (${bookings.filter((b) => String(b.status).toLowerCase() === 'rejected').length})`,
-              },
+              { id: 'waitlisted', label: `Waitlisted (${kpis.waitlisted})` },
+              { id: 'rejected', label: `Rejected (${kpis.rejected})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -497,197 +689,312 @@ export default function UtrQueueTab({
       </div>
 
       {/* Section Heading */}
-      <div className="flex items-center justify-between px-0.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
         <h2 className="text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
           {statusFilter === 'pending'
             ? 'Pending UPI Verification'
-            : 'Verification Queue'}
+            : statusFilter === 'waitlisted'
+              ? 'Waitlisted Bookings'
+              : 'Verification Queue by Bus'}
         </h2>
-        <span className="font-mono-tabular text-[12px] text-[#78756C] dark:text-[#9C9990]">
-          {filtered.length} shown
-        </span>
+        <div className="flex items-center gap-2.5">
+          {groupedByBus.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                const allOpen = groupedByBus.every((g) => isGroupExpanded(g))
+                const next = {}
+                for (const g of groupedByBus) next[g.key] = !allOpen
+                setExpandedOverrides(next)
+              }}
+              className="text-[11.5px] font-semibold text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer"
+            >
+              {groupedByBus.every((g) => isGroupExpanded(g)) ? 'Collapse all' : 'Expand all'}
+            </button>
+          )}
+          <span className="font-mono-tabular text-[12px] text-[#78756C] dark:text-[#9C9990]">
+            {filtered.length} shown · {groupedByBus.length}{' '}
+            {groupedByBus.length === 1 ? 'bus' : 'buses'}
+          </span>
+        </div>
       </div>
 
-      {/* Booking Cards */}
-      {filtered.length === 0 ? (
+      {/* Collapsible Accordion Sections Grouped by Bus */}
+      {groupedByBus.length === 0 ? (
         <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center text-[13.5px] text-[#6B6860] dark:text-[#9C9990]">
           No bookings match the current filter.
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((bk) => {
-            const bus = busMap[bk.bus_id]
-            const route = bus ? routeMap[bus.route_id] : null
-            const st = String(bk.status || 'pending').toLowerCase()
-            const isBusy = busyId === bk.id
-            const proofPath = bk.payment_proof_url
-            const proofSignedUrl = proofPath ? signedUrls[proofPath] : ''
+          {groupedByBus.map((group) => {
+            const { bus, route, items, bookedCount, capacity, pendingCount } = group
+            const expanded = isGroupExpanded(group)
+            const busTitle = bus ? formatBusLabel(bus) : 'Unassigned Bus'
 
             return (
-              <div
-                key={bk.id}
-                className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-4 space-y-2.5"
+              <section
+                key={group.key}
+                className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden"
               >
-                <div className="flex items-start justify-between gap-2">
+                {/* Accordion Header */}
+                <button
+                  type="button"
+                  onClick={() => toggleGroupExpanded(group)}
+                  aria-expanded={expanded}
+                  className="w-full px-4 py-3.5 bg-[#FAF9F5] dark:bg-[#1C1C1A] hover:bg-[#F3F1EA] dark:hover:bg-[#22211F] transition flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
-                        {bk.name}
+                        {busTitle}
                       </span>
-                      <span className="text-[#B5B2A7] dark:text-[#4A4842]">•</span>
-                      <span className="font-mono-tabular text-[13px] font-medium text-[#5C5A52] dark:text-[#B8B5AC]">
-                        {bk.bits_id}
-                      </span>
-                      {bk.is_manual && (
-                        <span className="font-mono-tabular text-[10px] font-bold uppercase bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] px-1.5 py-0.5 rounded">
-                          Manual
+                      {route && (
+                        <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wide rounded-full bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#B8B5AC] px-2 py-0.5">
+                          {route.code || route.name}
+                        </span>
+                      )}
+                      {bus?.status === 'full' && (
+                        <span className="font-mono-tabular text-[10px] font-bold uppercase rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5C26B] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2 py-0.5">
+                          Full
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860] dark:text-[#9C9990]">
-                      <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                        {formatFare(bk.fare_paid ?? bus?.fare)}
-                      </span>
-                      <span>·</span>
-                      <span className="font-mono-tabular">Seat {padTwo(bk.seat_number)}</span>
-                      {bk.pass_code && (
+                    <div className="mt-1 flex items-center gap-1.5 flex-wrap font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+                      {bus ? (
+                        <>
+                          <span>
+                            {formatDateShort(bus.travel_date)} · {formatTime12h(bus.departure_time)}
+                          </span>
+                          <span>·</span>
+                          <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                            {bookedCount}/{capacity || '?'} booked
+                          </span>
+                        </>
+                      ) : (
+                        <span>Bus details unavailable</span>
+                      )}
+                      {isNarrowedFilter && (
                         <>
                           <span>·</span>
-                          <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC]">
-                            {bk.pass_code}
+                          <span>
+                            {items.length} matching
                           </span>
                         </>
                       )}
-                      {bk.utr?.trim() && (
-                        <>
-                          <span>·</span>
-                          <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC] inline-flex items-center gap-1">
-                            Ref:{' '}
-                            <strong className="text-[#141413] dark:text-[#F4F2EC]">
-                              {bk.utr.trim()}
-                            </strong>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await copyToClipboard(bk.utr.trim())
-                                onToast('Reference copied')
-                              }}
-                              className="text-[#78756C] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] cursor-pointer"
-                              aria-label="Copy reference"
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {pendingCount > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/20 border border-[#F5C26B] dark:border-[#F59E0B]/50 text-[#B45309] dark:text-[#F59E0B] font-mono-tabular text-[11.5px] font-bold px-2.5 py-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B]" />
+                        <span>{pendingCount} pending</span>
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] font-mono-tabular text-[11px] font-semibold px-2.5 py-0.5">
+                        {items.length} {items.length === 1 ? 'booking' : 'bookings'}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#6B6860] dark:text-[#9C9990] transition-transform duration-200 ${
+                        expanded ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {/* Accordion Body: Booking Rows */}
+                {expanded && (
+                  <div className="divide-y divide-[#EFECE4] dark:divide-[#232220] border-t border-[#ECEAE3] dark:border-[#2A2926]">
+                    {items.map((bk) => {
+                      const st = String(bk.status || 'pending').toLowerCase()
+                      const isBusy = busyId === bk.id
+                      const proofPath = bk.payment_proof_url
+                      const proofSignedUrl = proofPath ? signedUrls[proofPath] : ''
+
+                      return (
+                        <div key={bk.id} className="p-4 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
+                                  {bk.name}
+                                </span>
+                                <span className="text-[#B5B2A7] dark:text-[#4A4842]">•</span>
+                                <span className="font-mono-tabular text-[13px] font-medium text-[#5C5A52] dark:text-[#B8B5AC]">
+                                  {bk.bits_id}
+                                </span>
+                                {bk.is_manual && (
+                                  <span className="font-mono-tabular text-[10px] font-bold uppercase bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] px-1.5 py-0.5 rounded">
+                                    Manual
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="mt-1 flex items-center gap-2 flex-wrap text-[12.5px] text-[#6B6860] dark:text-[#9C9990]">
+                                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                                  {formatFare(bk.fare_paid ?? bus?.fare)}
+                                </span>
+                                <span>·</span>
+                                <span className="font-mono-tabular">
+                                  {st === 'waitlisted' ? 'Waitlisted' : `Seat ${padTwo(bk.seat_number)}`}
+                                </span>
+                                {bk.pass_code && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC]">
+                                      {bk.pass_code}
+                                    </span>
+                                  </>
+                                )}
+                                {bk.utr?.trim() && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="font-mono-tabular text-[#4A4842] dark:text-[#B8B5AC] inline-flex items-center gap-1">
+                                      Ref:{' '}
+                                      <strong className="text-[#141413] dark:text-[#F4F2EC]">
+                                        {bk.utr.trim()}
+                                      </strong>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await copyToClipboard(bk.utr.trim())
+                                          onToast('Reference copied')
+                                        }}
+                                        className="text-[#78756C] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] cursor-pointer"
+                                        aria-label="Copy reference"
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                      </button>
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
+                                st === 'verified' || st === 'confirmed'
+                                  ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
+                                  : st === 'rejected' || st === 'cancelled'
+                                    ? 'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45'
+                                    : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45'
+                              }`}
                             >
-                              <Copy className="w-3 h-3" />
-                            </button>
-                          </span>
-                        </>
-                      )}
-                    </div>
+                              {st}
+                            </span>
+                          </div>
+
+                          {/* Drop Stop, Contact & Verified-By line */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
+                            <span>
+                              {bk.drop_stop || route?.name || 'Destination'} (
+                              {bk.luggage || 'Standard'})
+                              {bk.flight_or_train?.trim()
+                                ? ` · ${bk.flight_or_train.trim()}`
+                                : ''}
+                            </span>
+                            <div className="flex items-center gap-2.5">
+                              {st === 'verified' && bk.verified_by_name?.trim() && (
+                                <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0F6E4A] dark:text-[#10B981] font-medium">
+                                  <UserCheck className="w-3 h-3" />
+                                  <span>{bk.verified_by_name}</span>
+                                </span>
+                              )}
+                              {bk.phone && (
+                                <a
+                                  href={`tel:${bk.phone}`}
+                                  className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
+                                >
+                                  <Phone className="w-3 h-3" />
+                                  {bk.phone}
+                                </a>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Action Pills + Payment Screenshot Thumbnail/Button */}
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {proofPath && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenProof(bk, bus, route)}
+                                className="inline-flex items-center gap-2 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] hover:bg-white dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] pl-1.5 pr-3.5 py-1 transition cursor-pointer"
+                              >
+                                {proofSignedUrl ? (
+                                  <img
+                                    src={proofSignedUrl}
+                                    alt="Payment proof"
+                                    className="w-6 h-6 rounded-full object-cover border border-[#E4E2DA] dark:border-[#2A2926]"
+                                  />
+                                ) : (
+                                  <span className="w-6 h-6 rounded-full bg-[#ECEAE3] dark:bg-[#262523] flex items-center justify-center">
+                                    <ImageIcon className="w-3.5 h-3.5 text-[#6B6860] dark:text-[#9C9990]" />
+                                  </span>
+                                )}
+                                <span>View Screenshot</span>
+                              </button>
+                            )}
+
+                            {st !== 'verified' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleApprove(bk)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                <span>Approve</span>
+                              </button>
+                            )}
+
+                            {st !== 'waitlisted' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleWaitlist(bk)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 disabled:opacity-50 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer"
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>Waitlist</span>
+                              </button>
+                            )}
+
+                            {st !== 'rejected' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleRejectClick(bk)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            )}
+
+                            {(st === 'rejected' || st === 'waitlisted') && bus?.status === 'full' && (
+                              <button
+                                type="button"
+                                disabled={busyId === `reopen-${bus.id}`}
+                                onClick={() => handleReopenBus(bus)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Reopen {formatBusLabel(bus)} to Open</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
-
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${
-                      st === 'verified'
-                        ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#B8DFCD] dark:border-[#10B981]/40'
-                        : st === 'rejected'
-                          ? 'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45'
-                          : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45'
-                    }`}
-                  >
-                    {st}
-                  </span>
-                </div>
-
-                {/* Bus, Contact & Verified-By line */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
-                  <span>
-                    {bus
-                      ? `${formatBusLabel(bus)} · ${formatDateShort(bus.travel_date)} ${formatTime12h(bus.departure_time)} · ${route?.code || bus.route_id}`
-                      : 'Bus info unavailable'}{' '}
-                    · {bk.drop_stop} ({bk.luggage || 'Standard'})
-                  </span>
-                  <div className="flex items-center gap-2.5">
-                    {st === 'verified' && bk.verified_by_name?.trim() && (
-                      <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0F6E4A] dark:text-[#10B981] font-medium">
-                        <UserCheck className="w-3 h-3" />
-                        <span>{bk.verified_by_name}</span>
-                      </span>
-                    )}
-                    {bk.phone && (
-                      <a
-                        href={`tel:${bk.phone}`}
-                        className="inline-flex items-center gap-1 font-mono-tabular font-medium text-[#0F6E4A] dark:text-[#10B981] hover:underline"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {bk.phone}
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {/* Action Pills + Payment Screenshot Thumbnail/Button */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {proofPath && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenProof(bk, bus, route)}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] hover:bg-white dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12.5px] pl-1.5 pr-3.5 py-1 transition cursor-pointer"
-                    >
-                      {proofSignedUrl ? (
-                        <img
-                          src={proofSignedUrl}
-                          alt="Payment proof"
-                          className="w-6 h-6 rounded-full object-cover border border-[#E4E2DA] dark:border-[#2A2926]"
-                        />
-                      ) : (
-                        <span className="w-6 h-6 rounded-full bg-[#ECEAE3] dark:bg-[#262523] flex items-center justify-center">
-                          <ImageIcon className="w-3.5 h-3.5 text-[#6B6860] dark:text-[#9C9990]" />
-                        </span>
-                      )}
-                      <span>View Screenshot</span>
-                    </button>
-                  )}
-
-                  {st !== 'verified' && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleApprove(bk)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
-                    >
-                      {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Check className="w-3.5 h-3.5" />
-                      )}
-                      <span>Approve</span>
-                    </button>
-                  )}
-
-                  {st !== 'rejected' && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleRejectClick(bk)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[12.5px] px-4 py-1.5 transition cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Reject</span>
-                    </button>
-                  )}
-
-                  {st === 'rejected' && bus?.status === 'full' && (
-                    <button
-                      type="button"
-                      disabled={busyId === `reopen-${bus.id}`}
-                      onClick={() => handleReopenBus(bus)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12px] px-3.5 py-1.5 transition cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reopen {formatBusLabel(bus)} to Open</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+                )}
+              </section>
             )
           })}
         </div>
@@ -703,7 +1010,7 @@ export default function UtrQueueTab({
           aria-label="Payment screenshot verification"
         >
           <div
-            className="w-full sm:max-w-[480px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
+            className="w-full sm:max-w-[500px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-[#EFECE4] dark:border-[#2A2926] flex items-start justify-between gap-3 shrink-0">
@@ -767,25 +1074,36 @@ export default function UtrQueueTab({
               )}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-white dark:bg-[#171716] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-4 sm:px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-white dark:bg-[#171716] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setProofModal(null)}
-                className="rounded-xl px-3.5 py-2 text-[13px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
+                className="rounded-xl px-3 py-2 text-[13px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] cursor-pointer"
               >
                 Close
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {String(proofModal.booking.status || '').toLowerCase() !== 'rejected' && (
                   <button
                     type="button"
                     disabled={busyId === proofModal.booking.id}
                     onClick={() => handleRejectClick(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                     <span>Reject</span>
+                  </button>
+                )}
+                {String(proofModal.booking.status || '').toLowerCase() !== 'waitlisted' && (
+                  <button
+                    type="button"
+                    disabled={busyId === proofModal.booking.id}
+                    onClick={() => handleWaitlist(proofModal.booking)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 disabled:opacity-50 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
+                  >
+                    <Clock className="w-4 h-4" />
+                    <span>Waitlist</span>
                   </button>
                 )}
                 {String(proofModal.booking.status || '').toLowerCase() !== 'verified' && (
@@ -793,7 +1111,7 @@ export default function UtrQueueTab({
                     type="button"
                     disabled={busyId === proofModal.booking.id}
                     onClick={() => handleApprove(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[13px] px-4 py-2 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-2 transition cursor-pointer"
                   >
                     {busyId === proofModal.booking.id ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -926,9 +1244,10 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
     setError('')
     setSaving(true)
     try {
-      const busBookings = bookings.filter(
-        (b) => b.bus_id === busId && String(b.status).toLowerCase() !== 'rejected'
-      )
+      const busBookings = bookings.filter((b) => {
+        const st = String(b.status || '').toLowerCase()
+        return b.bus_id === busId && st !== 'rejected' && st !== 'cancelled' && st !== 'waitlisted'
+      })
       const usedSeats = new Set(busBookings.map((b) => Number(b.seat_number)))
       let nextSeat = 1
       while (usedSeats.has(nextSeat)) nextSeat += 1

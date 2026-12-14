@@ -36,16 +36,29 @@ function getStatusMeta(status) {
     return {
       isVerified: true,
       isPending: false,
+      isWaitlisted: false,
       label: 'VERIFIED',
       badgeClass:
         'bg-[#0F6E4A] dark:bg-[#10B981] text-white dark:text-[#0E0E0D] border-[#0F6E4A] dark:border-[#10B981]',
       icon: CheckCircle2,
     }
   }
+  if (s === 'waitlisted') {
+    return {
+      isVerified: false,
+      isPending: false,
+      isWaitlisted: true,
+      label: 'WAITLISTED',
+      badgeClass:
+        'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45',
+      icon: Clock,
+    }
+  }
   if (s === 'rejected' || s === 'cancelled') {
     return {
       isVerified: false,
       isPending: false,
+      isWaitlisted: false,
       label: 'REJECTED',
       badgeClass:
         'bg-[#FDECEC] dark:bg-[#C93B3B]/15 text-[#B91C1C] dark:text-[#FCA5A5] border-[#F2C2C2] dark:border-[#C93B3B]/45',
@@ -55,6 +68,7 @@ function getStatusMeta(status) {
   return {
     isVerified: false,
     isPending: true,
+    isWaitlisted: false,
     label: 'PENDING VERIFICATION',
     badgeClass:
       'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F59E0B] border-[#F5C26B] dark:border-[#F59E0B]/45',
@@ -169,7 +183,7 @@ export default function PassPage() {
       `BPHC Shuttle Boarding Pass (${booking.pass_code || 'PASS'})`,
       `Route: BPHC → ${route?.code || route?.name || 'Shuttle'}`,
       `Date: ${bus ? formatTicketDate(bus.travel_date) : '-'} | Time: ${bus ? formatTime12h(bus.departure_time) : '-'}`,
-      `Bus: ${formatBusLabel(bus)} | Seat: ${padTwo(booking.seat_number)}`,
+      `Bus: ${formatBusLabel(bus)} | Seat: ${String(booking.status || '').toLowerCase() === 'waitlisted' ? 'Waitlisted' : padTwo(booking.seat_number)}`,
       `Passenger: ${booking.name} (${booking.bits_id})`,
       `Drop: ${booking.drop_stop}`,
       bus?.driver_name ? `Driver: ${bus.driver_name} (${bus.driver_phone || ''})` : '',
@@ -350,10 +364,17 @@ export default function PassPage() {
                 )
               : { tel: '', wa: '' }
 
+            const StatusIcon = statusMeta.icon
+            const waitlistWhatsappUrl = config?.waitlist_whatsapp_url?.trim() || ''
+
             return (
               <article
                 key={booking.id}
-                className="bg-white dark:bg-[#171716] rounded-[24px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_6px_24px_rgba(20,20,19,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.45)] overflow-hidden"
+                className={`bg-white dark:bg-[#171716] rounded-[24px] border shadow-[0_6px_24px_rgba(20,20,19,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.45)] overflow-hidden ${
+                  statusMeta.isWaitlisted
+                    ? 'border-[#F5C26B] dark:border-[#F59E0B]/45'
+                    : 'border-[#E4E2DA] dark:border-[#2A2926]'
+                }`}
               >
                 {/* Upper Ticket Section */}
                 <div className="px-6 pt-6 pb-5">
@@ -363,7 +384,8 @@ export default function PassPage() {
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1 font-mono-tabular text-[11.5px] font-bold tracking-[0.06em] uppercase ${statusMeta.badgeClass}`}
                       >
-                        {statusMeta.label}
+                        {statusMeta.isWaitlisted && <StatusIcon className="w-3.5 h-3.5" />}
+                        <span>{statusMeta.label}</span>
                       </span>
                       {booking.boarded && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#B8DFCD] dark:border-[#10B981]/40 px-2.5 py-1 font-mono-tabular text-[10.5px] font-bold text-[#0F6E4A] dark:text-[#10B981]">
@@ -429,8 +451,14 @@ export default function PassPage() {
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#78756C] dark:text-[#9C9990]">
                         Seat:
                       </p>
-                      <p className="font-mono-tabular text-[17px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1">
-                        {padTwo(booking.seat_number)}
+                      <p
+                        className={`font-mono-tabular text-[17px] font-bold mt-1 ${
+                          statusMeta.isWaitlisted
+                            ? 'text-[#B45309] dark:text-[#F59E0B]'
+                            : 'text-[#141413] dark:text-[#F4F2EC]'
+                        }`}
+                      >
+                        {statusMeta.isWaitlisted ? 'WL' : padTwo(booking.seat_number)}
                       </p>
                     </div>
                   </div>
@@ -493,6 +521,38 @@ export default function PassPage() {
                     )}
                   </div>
 
+                  {/* Amber Waitlisted Notice Block */}
+                  {statusMeta.isWaitlisted && (
+                    <div className="mt-4 rounded-2xl bg-[#FEF3E2] dark:bg-[#F59E0B]/12 border border-[#F5C26B] dark:border-[#F59E0B]/40 p-3.5 space-y-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <Clock className="w-4 h-4 text-[#B45309] dark:text-[#F59E0B] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-[#92400E] dark:text-[#FBBF24]">
+                            Moved to Priority Waitlist
+                          </p>
+                          <p className="text-[12px] leading-relaxed text-[#92400E]/90 dark:text-[#F4F2EC]/85 mt-0.5">
+                            Your booking request for{' '}
+                            <span className="font-mono-tabular font-semibold">{busLabel}</span> is
+                            on the waitlist. You&apos;ll get priority if an extra bus is added — or
+                            a 100% full refund if you already transferred.
+                          </p>
+                        </div>
+                      </div>
+                      {waitlistWhatsappUrl && (
+                        <a
+                          href={waitlistWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-[#171716] border border-[#F5C26B] dark:border-[#F59E0B]/45 hover:bg-[#FFF9F0] dark:hover:bg-[#1E1E1C] text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12.5px] py-2 px-3 transition"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Join Waitlist WhatsApp Group</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+
                   {/* Per-Bus WhatsApp Group CTA — Unlocked ONLY When Verified */}
                   {showBusWhatsApp && (
                     <a
@@ -515,78 +575,97 @@ export default function PassPage() {
 
                 {/* Lower QR, Driver & Gate Coordinator Section */}
                 <div className="px-6 pt-3 pb-5 space-y-4">
-                  <div className="flex items-center gap-4">
-                    {/* CRITICAL: Always inside crisp white padded square for reliable camera scanning */}
-                    <div className="qr-frame shrink-0">
-                      <span className="qr-corner qr-corner-tl" />
-                      <span className="qr-corner qr-corner-tr" />
-                      <span className="qr-corner qr-corner-bl" />
-                      <span className="qr-corner qr-corner-br" />
-                      <div className="bg-white p-2.5 rounded-xl">
-                        <QrCodeCanvas
-                          value={booking.pass_code || booking.id}
-                          size={96}
-                          alt={`Pass QR ${booking.pass_code}`}
-                        />
+                  {statusMeta.isWaitlisted ? (
+                    <div className="rounded-2xl bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#EAE8E0] dark:border-[#2A2926] p-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-mono-tabular text-[12.5px] font-bold text-[#B45309] dark:text-[#F59E0B]">
+                          WAITLIST REF: {booking.pass_code || 'QUEUED'}
+                        </p>
+                        <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] leading-snug">
+                          Boarding QR unlocks automatically once your seat is confirmed.
+                        </p>
+                      </div>
+                      <Link
+                        to="/support"
+                        className="shrink-0 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#171716] hover:border-[#141413] dark:hover:border-[#F4F2EC] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3 py-1.5 transition"
+                      >
+                        Support
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-4">
+                      {/* CRITICAL: Always inside crisp white padded square for reliable camera scanning */}
+                      <div className="qr-frame shrink-0">
+                        <span className="qr-corner qr-corner-tl" />
+                        <span className="qr-corner qr-corner-tr" />
+                        <span className="qr-corner qr-corner-bl" />
+                        <span className="qr-corner qr-corner-br" />
+                        <div className="bg-white p-2.5 rounded-xl">
+                          <QrCodeCanvas
+                            value={booking.pass_code || booking.id}
+                            size={96}
+                            alt={`Pass QR ${booking.pass_code}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1.5 text-[12.5px]">
+                        <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                          PASS: {booking.pass_code || 'PENDING'}
+                        </p>
+
+                        {bus?.vehicle_type && (
+                          <p className="text-[#5C5A52] dark:text-[#B8B5AC] font-medium leading-snug">
+                            {bus.vehicle_type}
+                          </p>
+                        )}
+
+                        {hasDriverInfo ? (
+                          <div className="pt-1 space-y-1 text-[#5C5A52] dark:text-[#9C9990]">
+                            {bus?.driver_name && (
+                              <p className="leading-snug">
+                                <span className="text-[#8A877E] dark:text-[#7E7B73]">Driver:</span>{' '}
+                                <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                                  {bus.driver_name}
+                                </span>
+                              </p>
+                            )}
+                            {bus?.driver_phone && (
+                              <a
+                                href={`tel:${bus.driver_phone}`}
+                                className="inline-flex items-center gap-1 font-mono-tabular text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline"
+                              >
+                                <Phone className="w-3 h-3" />
+                                <span>{bus.driver_phone}</span>
+                              </a>
+                            )}
+                            {bus?.bus_plate && (
+                              <p className="font-mono-tabular text-[12px]">
+                                <span className="text-[#8A877E] dark:text-[#7E7B73] font-sans">
+                                  Plate:
+                                </span>{' '}
+                                <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                                  {bus.bus_plate}
+                                </span>
+                              </p>
+                            )}
+                            {bus?.boarding_point && (
+                              <p className="text-[12px]">
+                                <span className="text-[#8A877E] dark:text-[#7E7B73]">Gate:</span>{' '}
+                                <span className="font-medium text-[#141413] dark:text-[#F4F2EC]">
+                                  {bus.boarding_point}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-[11.5px] text-[#8A877E] dark:text-[#7E7B73] leading-relaxed pt-0.5">
+                            Driver phone, bus plate &amp; gate details will appear here once assigned before departure.
+                          </p>
+                        )}
                       </div>
                     </div>
-
-                    <div className="min-w-0 flex-1 space-y-1.5 text-[12.5px]">
-                      <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                        PASS: {booking.pass_code || 'PENDING'}
-                      </p>
-
-                      {bus?.vehicle_type && (
-                        <p className="text-[#5C5A52] dark:text-[#B8B5AC] font-medium leading-snug">
-                          {bus.vehicle_type}
-                        </p>
-                      )}
-
-                      {hasDriverInfo ? (
-                        <div className="pt-1 space-y-1 text-[#5C5A52] dark:text-[#9C9990]">
-                          {bus?.driver_name && (
-                            <p className="leading-snug">
-                              <span className="text-[#8A877E] dark:text-[#7E7B73]">Driver:</span>{' '}
-                              <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                                {bus.driver_name}
-                              </span>
-                            </p>
-                          )}
-                          {bus?.driver_phone && (
-                            <a
-                              href={`tel:${bus.driver_phone}`}
-                              className="inline-flex items-center gap-1 font-mono-tabular text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline"
-                            >
-                              <Phone className="w-3 h-3" />
-                              <span>{bus.driver_phone}</span>
-                            </a>
-                          )}
-                          {bus?.bus_plate && (
-                            <p className="font-mono-tabular text-[12px]">
-                              <span className="text-[#8A877E] dark:text-[#7E7B73] font-sans">
-                                Plate:
-                              </span>{' '}
-                              <span className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                                {bus.bus_plate}
-                              </span>
-                            </p>
-                          )}
-                          {bus?.boarding_point && (
-                            <p className="text-[12px]">
-                              <span className="text-[#8A877E] dark:text-[#7E7B73]">Gate:</span>{' '}
-                              <span className="font-medium text-[#141413] dark:text-[#F4F2EC]">
-                                {bus.boarding_point}
-                              </span>
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-[11.5px] text-[#8A877E] dark:text-[#7E7B73] leading-relaxed pt-0.5">
-                          Driver phone, bus plate &amp; gate details will appear here once assigned before departure.
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  )}
 
                   {/* Gate Coordinator Block */}
                   {coordinator && (

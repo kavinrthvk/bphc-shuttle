@@ -47,7 +47,7 @@ function formatBusLabel(bus) {
   return `Bus #${bus?.bus_number || 1}`
 }
 
-function buildSupportWhatsAppUrl(config, siteOrigin) {
+function buildSupportWhatsAppUrl(config, siteOrigin, customText) {
   const contacts = Array.isArray(config?.support_contacts) ? config.support_contacts : []
   const firstPhone =
     contacts.find((c) => c?.phone)?.phone ||
@@ -60,9 +60,10 @@ function buildSupportWhatsAppUrl(config, siteOrigin) {
   const digits = String(firstPhone).replace(/\D/g, '')
   if (!digits) return `${siteOrigin}/support`
   const withCc = digits.length === 10 ? `91${digits}` : digits
-  return `https://wa.me/${withCc}?text=${encodeURIComponent(
+  const message =
+    customText ||
     'Hi! My BPHC Shuttle payment screenshot was rejected — could you please help me re-verify?'
-  )}`
+  return `https://wa.me/${withCc}?text=${encodeURIComponent(message)}`
 }
 
 function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
@@ -239,6 +240,97 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
 </html>`
 }
 
+function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) {
+  const routeName = route?.name || 'Shuttle'
+  const dateStr = formatDateReadable(bus?.travel_date)
+  const timeStr = formatTime12h(bus?.departure_time)
+  const busLabel = formatBusLabel(bus)
+  const dropStop = booking.drop_stop || routeName
+  const passUrl = `${siteOrigin}/pass`
+  const supportWaUrl = buildSupportWhatsAppUrl(
+    config,
+    siteOrigin,
+    `Hi! My BPHC Shuttle booking for ${busLabel} (${booking.bits_id || booking.name}) was moved to the waitlist — I wanted to check on priority/refund.`
+  )
+
+  return `<!doctype html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#F6F5F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F6F5F0;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E4E2DA;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="padding:26px 26px 18px;text-align:center;border-bottom:1px dashed #DFDDD4;">
+              <div style="display:inline-block;background-color:#FEF3E2;border:1px solid #F5C26B;color:#B45309;font-family:monospace;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:5px 14px;border-radius:999px;">
+                MOVED TO WAITLIST
+              </div>
+              <h1 style="margin:14px 0 4px;font-size:21px;font-weight:800;color:#141413;">
+                You&apos;re on the Priority Waitlist
+              </h1>
+              <p style="margin:0;font-size:13.5px;color:#6B6860;">
+                ${escapeHtml(busLabel)} · ${escapeHtml(routeName)} · ${escapeHtml(dateStr)} · ${escapeHtml(timeStr)}
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 26px;">
+              <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#141413;">
+                Hi <strong>${escapeHtml(booking.name)}</strong>,
+              </p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#5C5A52;">
+                Your booking request for <strong>${escapeHtml(busLabel)}</strong> has been moved to the <strong>Waitlist</strong>.
+              </p>
+              <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#5C5A52;">
+                You will get <strong>priority notification</strong> if an extra bus is added for this slot or a seat opens up. If you already transferred via UPI and we aren&apos;t able to confirm a seat (or if you prefer not to wait), you will receive a <strong>100% full refund</strong>.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #EAE8E0;border-radius:12px;border-collapse:separate;background-color:#FAF9F5;margin-bottom:18px;">
+                <tr>
+                  <td style="padding:11px 14px;border-bottom:1px solid #EAE8E0;border-right:1px solid #EAE8E0;width:50%;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Bus Slot</div>
+                    <div style="font-family:monospace;font-size:13.5px;font-weight:700;color:#141413;margin-top:3px;">${escapeHtml(busLabel)}</div>
+                  </td>
+                  <td style="padding:11px 14px;border-bottom:1px solid #EAE8E0;width:50%;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Date &amp; Time</div>
+                    <div style="font-family:monospace;font-size:13.5px;font-weight:700;color:#141413;margin-top:3px;">${escapeHtml(dateStr)} · ${escapeHtml(timeStr)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding:11px 14px;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Route &amp; Drop Stop</div>
+                    <div style="font-size:13px;font-weight:600;color:#141413;margin-top:3px;">${escapeHtml(routeName)} — ${escapeHtml(dropStop)}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="text-align:center;">
+                <a href="${escapeHtml(passUrl)}" style="display:block;background-color:#141413;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:700;padding:13px 18px;border-radius:12px;">
+                  View Waitlist Status
+                </a>
+              </div>
+
+              <div style="margin-top:10px;text-align:center;">
+                <a href="${escapeHtml(supportWaUrl)}" style="display:block;background-color:#0F6E4A;color:#FFFFFF;text-decoration:none;font-size:13.5px;font-weight:700;padding:12px 18px;border-radius:12px;">
+                  Message Support on WhatsApp &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
+              BITS Pilani Hyderabad Campus &bull; Student Transit
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
@@ -318,10 +410,14 @@ export default async function handler(req, res) {
     const { bookingId, status } = body
     const cleanStatus = String(status || '').toLowerCase()
 
-    if (!bookingId || (cleanStatus !== 'verified' && cleanStatus !== 'rejected')) {
-      return res
-        .status(400)
-        .json({ ok: false, error: 'bookingId and status (verified|rejected) are required' })
+    if (
+      !bookingId ||
+      (cleanStatus !== 'verified' && cleanStatus !== 'rejected' && cleanStatus !== 'waitlisted')
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: 'bookingId and status (verified|rejected|waitlisted) are required',
+      })
     }
 
     // 4. Validate Gmail SMTP credentials (stripping accidental spaces in Gmail App Password)
@@ -378,18 +474,23 @@ export default async function handler(req, res) {
 
     const routeCode = route?.code || 'HYD'
     const routeName = route?.name || 'Shuttle'
+    const busLabel = formatBusLabel(bus)
     const dateStr = formatDateReadable(bus?.travel_date)
     const timeStr = formatTime12h(bus?.departure_time)
 
     const subject =
       cleanStatus === 'verified'
         ? `Boarding Pass Verified — BPHC → ${routeCode} (${dateStr} ${timeStr})`
-        : `Action Needed: BPHC Shuttle Payment Verification (${routeName})`
+        : cleanStatus === 'waitlisted'
+          ? `Moved to Waitlist — ${busLabel} (${dateStr} ${timeStr})`
+          : `Action Needed: BPHC Shuttle Payment Verification (${routeName})`
 
     const html =
       cleanStatus === 'verified'
         ? renderVerifiedEmailHtml({ booking, bus, route, siteOrigin })
-        : renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin })
+        : cleanStatus === 'waitlisted'
+          ? renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin })
+          : renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin })
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   Camera,
   CopyPlus,
   Edit3,
@@ -30,6 +31,7 @@ import PersonAvatar from '../PersonAvatar'
 const CAPACITY_PRESETS = [13, 17, 30, 45]
 
 export default function BusesTab({
+  adminRole = 'ops',
   buses,
   routes,
   config,
@@ -42,6 +44,9 @@ export default function BusesTab({
   // null | { mode: 'new' } | { mode: 'edit', bus } | { mode: 'duplicate', sourceBus, nextNum, nextLabel }
   const [editorState, setEditorState] = useState(null)
   const [busyId, setBusyId] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
 
   const routeMap = useMemo(() => {
     const m = {}
@@ -96,6 +101,28 @@ export default function BusesTab({
       nextNum,
       nextLabel,
     })
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || adminRole !== 'owner') return
+    setDeleting(true)
+    setDeleteError('')
+    const label = formatBusLabel(deleteTarget)
+    try {
+      const { error } = await supabase.rpc('delete_bus_safe', {
+        p_bus_id: deleteTarget.id,
+      })
+      if (error) throw error
+      setDeleteTarget(null)
+      onToast(`Deleted ${label}`)
+      await onReload()
+    } catch (err) {
+      const msg = err?.message || `Failed to delete ${label}`
+      setDeleteError(msg)
+      onToast(msg, 'error')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -318,6 +345,21 @@ export default function BusesTab({
                     )}
                   </button>
 
+                  {adminRole === 'owner' && (
+                    <button
+                      type="button"
+                      disabled={busyId === bus.id}
+                      onClick={() => {
+                        setDeleteError('')
+                        setDeleteTarget(bus)
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C2C2] dark:border-[#C93B3B]/45 bg-[#FDECEC]/65 dark:bg-[#C93B3B]/10 hover:bg-[#FDECEC] dark:hover:bg-[#C93B3B]/20 text-[#B91C1C] dark:text-[#FCA5A5] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+
                   {waiting > 0 && (
                     <span className="ml-auto font-mono-tabular text-[11.5px] font-semibold bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-1 rounded-full">
                       Waitlist: {waiting}
@@ -349,6 +391,78 @@ export default function BusesTab({
             }
           }}
         />
+      )}
+
+      {/* Owner-only Safe Delete Bus Confirmation Dialog */}
+      {deleteTarget && adminRole === 'owner' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-4"
+          onClick={() => {
+            if (!deleting) setDeleteTarget(null)
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-bus-dialog-title"
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 text-[#C93B3B] dark:text-[#FCA5A5] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3
+                  id="delete-bus-dialog-title"
+                  className="text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug"
+                >
+                  Delete {formatBusLabel(deleteTarget)}? This cannot be undone.
+                </h3>
+                <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-1">
+                  {routeMap[deleteTarget.route_id]?.name || deleteTarget.route_id} ·{' '}
+                  {formatDateWithDay(deleteTarget.travel_date)} ·{' '}
+                  {formatTime12h(deleteTarget.departure_time)}
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/45 px-3.5 py-2.5 text-[12.5px] font-medium text-[#B91C1C] dark:text-[#FCA5A5] leading-relaxed">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C] hover:bg-[#ECEAE3] dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13px] px-4 py-2 transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C93B3B] hover:bg-[#A92F2F] text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer disabled:opacity-60"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Bus</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

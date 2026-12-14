@@ -81,12 +81,15 @@ export default function GateCheckInTab({
   const manifest = useMemo(() => {
     if (!selectedBusId) return []
     return bookings
-      .filter(
-        (bk) =>
+      .filter((bk) => {
+        const st = String(bk.status || '').toLowerCase()
+        return (
           bk.bus_id === selectedBusId &&
-          String(bk.status || '').toLowerCase() !== 'rejected' &&
-          String(bk.status || '').toLowerCase() !== 'cancelled'
-      )
+          st !== 'rejected' &&
+          st !== 'cancelled' &&
+          st !== 'waitlisted'
+        )
+      })
       .sort((a, b) => Number(a.seat_number || 999) - Number(b.seat_number || 999))
   }, [bookings, selectedBusId])
 
@@ -187,8 +190,9 @@ export default function GateCheckInTab({
         if (!isVerified) {
           vibrateFeedback([120, 60, 120])
           setScanResult({
-            tone: status === 'pending' ? 'amber' : 'red',
-            headline: 'PAYMENT NOT VERIFIED',
+            tone: status === 'pending' || status === 'waitlisted' ? 'amber' : 'red',
+            headline:
+              status === 'waitlisted' ? 'WAITLISTED — SEAT NOT CONFIRMED' : 'PAYMENT NOT VERIFIED',
             detail: `${booking.name} (${booking.bits_id}) · Status: ${status.toUpperCase()} · Ask student to check with organizers.`,
           })
           return

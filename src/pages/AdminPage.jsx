@@ -789,12 +789,14 @@ export default function AdminPage() {
             buses={buses}
             routes={routes}
             config={config}
+            statsMap={statsMap}
             waitlistCount={waitlist.length}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />
         ) : effectiveTab === 'buses' && (role === 'owner' || role === 'ops') ? (
           <BusesTab
+            adminRole={role}
             buses={buses}
             routes={routes}
             config={config}
