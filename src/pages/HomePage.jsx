@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bus, Calendar, MessageCircle, RefreshCw, Shield, Users } from 'lucide-react'
+import { ArrowRight, Bus, Calendar, RefreshCw, Shield, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import {
   formatDateShort,
   formatDateWithDay,
-  getDisplayRefundPolicy,
   parseTimeToMinutes,
 } from '../lib/format'
 import TopBar from '../components/TopBar'
@@ -241,7 +240,7 @@ export default function HomePage() {
       />
       <TopBar totalBooked={totalBooked} />
 
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-28">
+      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
         {/* Route Selector Segmented Control (Mockup #1) */}
         {routes.length > 0 && (
           <nav
@@ -446,32 +445,46 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Subtle Transit Policy & Support Footer */}
-        <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926] text-[12px] text-[#78756C] dark:text-[#9C9990] space-y-2">
-          <p className="leading-relaxed">
-            <span className="font-semibold text-[#5C5A52] dark:text-[#C5C2B8]">Refund Policy:</span>{' '}
-            {getDisplayRefundPolicy(config?.refund_policy)}
-          </p>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="font-mono-tabular text-[11px] uppercase tracking-wider">
-              BPHC Winter Break Transit
+        {/* Minimal Public Compliance Footer */}
+        <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926]">
+          <nav
+            aria-label="Legal and contact links"
+            className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1.5 text-[12px] text-[#78756C] dark:text-[#9C9990]"
+          >
+            <Link
+              to="/terms"
+              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+            >
+              Terms
+            </Link>
+            <span className="text-[#C8C5BA] dark:text-[#3A3935]" aria-hidden="true">
+              ·
             </span>
-            {config?.support_whatsapp && (
-              <a
-                href={
-                  config.support_whatsapp.startsWith('http')
-                    ? config.support_whatsapp
-                    : `https://wa.me/${config.support_whatsapp.replace(/\D/g, '')}`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>WhatsApp Support</span>
-              </a>
-            )}
-          </div>
+            <Link
+              to="/refund-policy"
+              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+            >
+              Refund Policy
+            </Link>
+            <span className="text-[#C8C5BA] dark:text-[#3A3935]" aria-hidden="true">
+              ·
+            </span>
+            <Link
+              to="/privacy"
+              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+            >
+              Privacy
+            </Link>
+            <span className="text-[#C8C5BA] dark:text-[#3A3935]" aria-hidden="true">
+              ·
+            </span>
+            <Link
+              to="/contact"
+              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+            >
+              Contact
+            </Link>
+          </nav>
         </footer>
       </main>
 
