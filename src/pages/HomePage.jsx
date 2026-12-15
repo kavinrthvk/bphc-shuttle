@@ -116,6 +116,9 @@ export default function HomePage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_waitlist' }, () => {
         fetchData({ silent: true })
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shuttle_config' }, () => {
+        fetchData({ silent: true })
+      })
       .subscribe()
 
     return () => {
@@ -123,7 +126,7 @@ export default function HomePage() {
     }
   }, [fetchData])
 
-  // Order routes deterministically: RGIA Airport first, Railway Stations second
+  // Order routes deterministically: RGIA Airport first, Secunderabad Jn second
   const orderedRoutes = useMemo(() => {
     return [...routes].sort((a, b) => {
       const aAir = isAirportRoute(a) ? 0 : isStationsRoute(a) ? 1 : 2
@@ -203,13 +206,17 @@ export default function HomePage() {
   }, [user, loading, buses, orderedRoutes, consumePendingAction])
 
   const minGroupSize = Math.max(1, Number(config?.min_group_size) || 12)
+  const showTotalBooked = config?.show_live_seat_count === true
 
   const totalBooked = useMemo(() => {
-    return Object.values(statsMap).reduce(
-      (sum, row) => sum + Number(row?.booked_count || 0),
-      0
-    )
-  }, [statsMap])
+    if (!buses.length) {
+      return Object.values(statsMap).reduce(
+        (sum, row) => sum + Number(row?.booked_count || 0),
+        0
+      )
+    }
+    return buses.reduce((sum, b) => sum + Number(statsMap[b.id]?.booked_count || 0), 0)
+  }, [buses, statsMap])
 
   const visibleBuses = useMemo(() => {
     return routeBuses
@@ -265,7 +272,7 @@ export default function HomePage() {
         totalBooked={totalBooked}
         dataReady={!loading}
       />
-      <TopBar totalBooked={totalBooked} />
+      <TopBar totalBooked={totalBooked} showTotalBooked={showTotalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
         {/* Route Switcher Tabs (RGIA Airport · Secunderabad Jn) */}

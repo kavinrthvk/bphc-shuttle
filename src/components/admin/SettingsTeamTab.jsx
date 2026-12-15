@@ -98,6 +98,10 @@ export default function SettingsTeamTab({
     normalizeSplashModeValue(config?.splash_mode)
   )
   const [savingSplash, setSavingSplash] = useState(false)
+  const [showLiveSeatCount, setShowLiveSeatCount] = useState(
+    () => config?.show_live_seat_count === true
+  )
+  const [savingLiveSeatCount, setSavingLiveSeatCount] = useState(false)
   const [minGroupSize, setMinGroupSize] = useState(() =>
     String(Math.max(1, Number(config?.min_group_size) || 12))
   )
@@ -158,6 +162,7 @@ export default function SettingsTeamTab({
   useEffect(() => {
     if (!config) return
     setSplashMode(normalizeSplashModeValue(config.splash_mode))
+    setShowLiveSeatCount(config.show_live_seat_count === true)
     setMinGroupSize(String(Math.max(1, Number(config.min_group_size) || 12)))
     setEnableNetbanking(config.enable_netbanking !== false)
     setBankAccountName(config.bank_account_name || '')
@@ -179,6 +184,34 @@ export default function SettingsTeamTab({
     setDefaultCoordPhone(config.default_coordinator_phone || '')
     setDefaultCoordAvatar(config.default_coordinator_avatar || '')
   }, [config])
+
+  const handleToggleShowLiveSeatCount = async () => {
+    if (savingLiveSeatCount) return
+    const nextValue = !showLiveSeatCount
+    setShowLiveSeatCount(nextValue)
+    setSavingLiveSeatCount(true)
+    try {
+      const { error } = await supabase
+        .from('shuttle_config')
+        .update({
+          show_live_seat_count: nextValue,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+      if (error) throw error
+      onToast(
+        nextValue
+          ? 'Total seats booked counter shown on home top'
+          : 'Total seats booked counter hidden on home top'
+      )
+      await onReload()
+    } catch (err) {
+      setShowLiveSeatCount(!nextValue)
+      onToast(err?.message || 'Could not update total booked counter setting', 'error')
+    } finally {
+      setSavingLiveSeatCount(false)
+    }
+  }
 
   const handleSelectSplashMode = async (nextMode) => {
     if (savingSplash || nextMode === splashMode) return
@@ -300,6 +333,7 @@ export default function SettingsTeamTab({
           support_whatsapp: supportWhatsapp.trim(),
           refund_policy: refundPolicy.trim(),
           splash_mode: splashMode,
+          show_live_seat_count: showLiveSeatCount,
           min_group_size: parsedMinGroup,
           updated_at: new Date().toISOString(),
         })
@@ -537,6 +571,72 @@ export default function SettingsTeamTab({
                 <span>Saving...</span>
               </span>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* 0a. Home Top Total Seats Booked Counter (Visible to Owner & Ops) */}
+      <section className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] overflow-hidden">
+        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3
+              id="label-show-live-seat-count"
+              className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC] flex items-center gap-2"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  showLiveSeatCount
+                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse'
+                    : 'bg-[#A6A298] dark:bg-[#5E5C55]'
+                }`}
+              />
+              <span>Show Total Seats Booked Counter on Home Top</span>
+            </h3>
+            <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+              Controls only the total seats booked pill at the top of{' '}
+              <code className="font-mono-tabular">/</code>. Individual bus cards always show live
+              capacity and seats left.
+            </p>
+          </div>
+
+          <div className="shrink-0 flex items-center gap-2.5">
+            {savingLiveSeatCount ? (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Saving</span>
+              </span>
+            ) : (
+              <span
+                className={`font-mono-tabular text-[11px] font-bold uppercase tracking-[0.04em] px-2 py-0.5 rounded-full border ${
+                  showLiveSeatCount
+                    ? 'bg-[#E8F5EE] dark:bg-[#10B981]/15 border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981]'
+                    : 'bg-[#F6F5F0] dark:bg-[#22211F] border-[#E4E2DA] dark:border-[#2A2926] text-[#78756C] dark:text-[#9C9990]'
+                }`}
+              >
+                {showLiveSeatCount ? 'Shown' : 'Hidden'}
+              </span>
+            )}
+
+            <button
+              id="toggle-show-live-seat-count"
+              type="button"
+              role="switch"
+              aria-labelledby="label-show-live-seat-count"
+              aria-checked={showLiveSeatCount}
+              disabled={savingLiveSeatCount}
+              onClick={handleToggleShowLiveSeatCount}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
+                showLiveSeatCount
+                  ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                  : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+              }`}
+            >
+              <span
+                className={`inline-block h-4.5 w-4.5 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                  showLiveSeatCount ? 'translate-x-5.5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
           </div>
         </div>
       </section>

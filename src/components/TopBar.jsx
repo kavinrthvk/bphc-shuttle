@@ -3,7 +3,7 @@ import { AlertCircle, ArrowRight, LogOut, Shield, Ticket, X } from 'lucide-react
 import { useAuth } from '../context/AuthContext'
 import ThemeToggle from './ThemeToggle'
 
-export default function TopBar({ totalBooked = 0 }) {
+export default function TopBar({ totalBooked = 0, showTotalBooked = false }) {
   const { user, isAdmin, domainError, clearDomainError, openAuthPrompt, signOut } = useAuth()
   const navigate = useNavigate()
 
@@ -30,10 +30,17 @@ export default function TopBar({ totalBooked = 0 }) {
             >
               BPHC SHUTTLE
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981] whitespace-nowrap">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
-              {totalBooked} BOOKED
-            </span>
+            {showTotalBooked && (
+              <span
+                id="top-total-booked-pill"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981] whitespace-nowrap"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
+                <span>
+                  {totalBooked} {totalBooked === 1 ? 'seat' : 'seats'} booked
+                </span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
