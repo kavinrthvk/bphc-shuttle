@@ -347,4 +347,39 @@ export function getRoutePillMeta(route, routeId) {
   }
 }
 
+export function getPaymentMethodKey(rawMethod) {
+  const m = String(rawMethod || 'upi').trim().toLowerCase()
+  if (m === 'cash') return 'cash'
+  if (m === 'netbanking' || m === 'net_banking' || m === 'net banking') return 'netbanking'
+  return 'upi'
+}
 
+/**
+ * Determine whether a booking requires a refund:
+ * - Already marked refunded -> true
+ * - Cash bookings -> excluded unless marked paid (verified / confirmed)
+ * - UPI / Net Banking -> included unless explicitly rejected / cancelled
+ */
+export function bookingNeedsRefund(booking) {
+  if (!booking) return false
+  if (booking.refund_sent === true) return true
+  const st = String(booking.status || 'pending').trim().toLowerCase()
+  const method = getPaymentMethodKey(booking.payment_method)
+  if (method === 'cash') {
+    return st === 'verified' || st === 'confirmed'
+  }
+  return st !== 'rejected' && st !== 'cancelled'
+}
+
+export function formatShortTimestamp(isoTimestamp) {
+  if (!isoTimestamp) return ''
+  const d = new Date(isoTimestamp)
+  if (Number.isNaN(d.getTime())) return ''
+  const month = SHORT_MONTHS[d.getMonth()]
+  const day = d.getDate()
+  let h = d.getHours()
+  const mins = String(d.getMinutes()).padStart(2, '0')
+  const period = h >= 12 ? 'PM' : 'AM'
+  h = h % 12 || 12
+  return `${month} ${day}, ${h}:${mins} ${period}`
+}

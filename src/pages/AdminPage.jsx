@@ -12,6 +12,7 @@ import {
   Mail,
   MessagesSquare,
   RefreshCw,
+  RotateCcw,
   Settings,
   Shield,
   ShieldAlert,
@@ -20,10 +21,16 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { buildNextBusLabel, formatBusLabel, normalizeRouteDisplay } from '../lib/format'
+import {
+  bookingNeedsRefund,
+  buildNextBusLabel,
+  formatBusLabel,
+  normalizeRouteDisplay,
+} from '../lib/format'
 import ThemeToggle from '../components/ThemeToggle'
 import LiveBoardTab from '../components/admin/LiveBoardTab'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
+import RefundsTab from '../components/admin/RefundsTab'
 import BusesTab from '../components/admin/BusesTab'
 import WaitlistTab from '../components/admin/WaitlistTab'
 import GroupRequestsTab from '../components/admin/GroupRequestsTab'
@@ -33,6 +40,7 @@ import SettingsTeamTab from '../components/admin/SettingsTeamTab'
 const ALL_TABS = [
   { id: 'live_board', label: 'Live Board', icon: LayoutGrid, roles: ['owner', 'ops', 'gate'] },
   { id: 'utr', label: 'Verification Queue', icon: Clock, roles: ['owner', 'ops'] },
+  { id: 'refunds', label: 'Refunds', icon: RotateCcw, roles: ['owner', 'ops'] },
   { id: 'buses', label: 'Buses & Slots', icon: Bus, roles: ['owner', 'ops'] },
   { id: 'waitlist', label: 'Waitlist', icon: Users, roles: ['owner', 'ops'] },
   {
@@ -520,6 +528,11 @@ export default function AdminPage() {
     [bookings]
   )
 
+  const pendingRefundCount = useMemo(
+    () => bookings.filter((b) => bookingNeedsRefund(b) && b.refund_sent !== true).length,
+    [bookings]
+  )
+
   const newGroupRequestCount = useMemo(
     () =>
       groupRequests.filter((r) => String(r.status || 'new').toLowerCase() === 'new').length,
@@ -631,7 +644,12 @@ export default function AdminPage() {
 
   const roleBadge = ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.gate
   const isLiveBoard = effectiveTab === 'live_board'
-  const containerWidthClass = isLiveBoard ? 'max-w-[1400px]' : 'max-w-3xl'
+  const isRefunds = effectiveTab === 'refunds'
+  const containerWidthClass = isLiveBoard
+    ? 'max-w-[1400px]'
+    : isRefunds
+      ? 'max-w-5xl'
+      : 'max-w-3xl'
 
   return (
     <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
@@ -689,11 +707,13 @@ export default function AdminPage() {
                 const badge =
                   tab.id === 'utr' && pendingCount > 0
                     ? pendingCount
-                    : tab.id === 'waitlist' && waitlist.length > 0
-                      ? waitlist.length
-                      : tab.id === 'group_requests' && newGroupRequestCount > 0
-                        ? newGroupRequestCount
-                        : null
+                    : tab.id === 'refunds' && pendingRefundCount > 0
+                      ? pendingRefundCount
+                      : tab.id === 'waitlist' && waitlist.length > 0
+                        ? waitlist.length
+                        : tab.id === 'group_requests' && newGroupRequestCount > 0
+                          ? newGroupRequestCount
+                          : null
 
                 return (
                   <button
@@ -723,7 +743,9 @@ export default function AdminPage() {
                         className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
                           active
                             ? 'bg-white/20 dark:bg-[#141413]/15 text-white dark:text-[#141413]'
-                            : tab.id === 'utr' || tab.id === 'group_requests'
+                            : tab.id === 'utr' ||
+                                tab.id === 'refunds' ||
+                                tab.id === 'group_requests'
                               ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#F59E0B]'
                               : 'bg-[#ECEAE3] dark:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC]'
                         }`}
@@ -885,6 +907,14 @@ export default function AdminPage() {
             onBookingDeleted={(bookingId) =>
               setBookings((prev) => prev.filter((b) => b.id !== bookingId))
             }
+            onReload={() => fetchAll({ silent: true })}
+            onToast={showToast}
+          />
+        ) : effectiveTab === 'refunds' && (role === 'owner' || role === 'ops') ? (
+          <RefundsTab
+            bookings={bookings}
+            buses={buses}
+            routes={routes}
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

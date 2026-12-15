@@ -375,6 +375,128 @@ function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) 
 </html>`
 }
 
+function renderRefundNoticeEmailHtml({ booking, bus, route }) {
+  const routeMeta = getEmailRouteMeta(route, bus)
+  const routeName = routeMeta.name
+  const dateStr = formatDateReadable(bus?.travel_date)
+  const timeStr = formatTime12h(bus?.departure_time)
+  const busLabel = formatBusLabel(bus)
+  const rawAmount = Number(booking.fare_paid ?? bus?.fare ?? 0)
+  const amountText = `₹${rawAmount.toLocaleString('en-IN')}`
+  const rawMethod = String(booking.payment_method || 'upi').trim().toLowerCase()
+  const methodLabel =
+    rawMethod === 'cash'
+      ? 'Cash'
+      : rawMethod === 'netbanking' || rawMethod === 'net_banking' || rawMethod === 'net banking'
+        ? 'Net Banking'
+        : 'UPI'
+  const refundNote = typeof booking.refund_note === 'string' ? booking.refund_note.trim() : ''
+  const scheduleLine = [dateStr, timeStr].filter(Boolean).join(' · ')
+  const statusPhrase = booking.refund_sent ? 'processed' : 'initiated'
+
+  return `<!doctype html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#F6F5F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F6F5F0;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background-color:#FAF8F4;border:1px solid #E4E2DA;border-top:3px solid #0F6E4A;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 28px 20px;border-bottom:1px dashed #DFDDD4;">
+              <div style="display:inline-block;background-color:#EDF7F2;border:1px solid #C6E3D4;color:#0F6E4A;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10.5px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;padding:5px 12px;border-radius:999px;">
+                <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background-color:#0F6E4A;vertical-align:middle;margin-right:6px;"></span>
+                100% FULL REFUND CONFIRMATION
+              </div>
+              <h1 style="margin:16px 0 6px;font-family:Georgia,'Times New Roman',Times,serif;font-size:28px;font-weight:400;line-height:1.22;letter-spacing:-0.015em;color:#141413;">
+                An honest update before we call it off<span style="color:#0F6E4A;">.</span>
+              </h1>
+              <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;color:#6B6860;">
+                ${escapeHtml(busLabel)} &middot; ${escapeHtml(routeName)}${scheduleLine ? ` &middot; ${escapeHtml(scheduleLine)}` : ''}
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px;">
+              <p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#141413;">
+                Dear <strong>${escapeHtml(booking.name || 'Student')}</strong>,
+              </p>
+              <p style="margin:0 0 14px;font-size:14.5px;line-height:1.7;color:#3E3D38;">
+                We built <strong>BPHC Shuttle</strong> with a simple goal: so BITS Hyderabad students wouldn&rsquo;t have to overpay or scramble for last-minute cabs to <strong>RGIA Airport</strong> and <strong>Secunderabad Jn</strong>. Our platform and AC buses were completely ready for <strong>Dec 16 &amp; 17</strong>, but bookings came in far below what was required to sustain operations&mdash;so we have had to reluctantly call off the service and put the venture on hold.
+              </p>
+              <p style="margin:0 0 20px;font-size:14.5px;line-height:1.7;color:#3E3D38;">
+                We are <strong>100% sincerely sorry</strong> for the inconvenience this causes to your travel plans. We want to confirm that your full refund of <strong style="color:#0F6E4A;">${escapeHtml(amountText)}</strong> for <strong>${escapeHtml(busLabel)}</strong> has been ${escapeHtml(statusPhrase)}.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FFFFFF;border:1px solid #E4E2DA;border-left:3px solid #0F6E4A;border-radius:12px;border-collapse:separate;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:13px 16px;border-bottom:1px solid #EFECE4;border-right:1px solid #EFECE4;width:50%;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Full Refund Amount</div>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:18px;font-weight:700;color:#0F6E4A;margin-top:4px;">${escapeHtml(amountText)}</div>
+                  </td>
+                  <td style="padding:13px 16px;border-bottom:1px solid #EFECE4;width:50%;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Bus Slot</div>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;font-weight:700;color:#141413;margin-top:4px;">${escapeHtml(busLabel)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:13px 16px;${refundNote ? 'border-bottom:1px solid #EFECE4;' : ''}border-right:1px solid #EFECE4;">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Route &amp; Date</div>
+                    <div style="font-size:13px;font-weight:600;color:#141413;margin-top:4px;">${escapeHtml(routeName)}${dateStr ? ` &middot; ${escapeHtml(dateStr)}` : ''}</div>
+                  </td>
+                  <td style="padding:13px 16px;${refundNote ? 'border-bottom:1px solid #EFECE4;' : ''}">
+                    <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Payment Mode</div>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;font-weight:600;color:#141413;margin-top:4px;">${escapeHtml(methodLabel)}</div>
+                  </td>
+                </tr>
+                ${
+                  refundNote
+                    ? `<tr>
+                        <td colspan="2" style="padding:12px 16px;">
+                          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#78756C;font-weight:700;">Refund Reference / Note</div>
+                          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;font-weight:600;color:#141413;margin-top:4px;">${escapeHtml(refundNote)}</div>
+                        </td>
+                      </tr>`
+                    : ''
+                }
+              </table>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F0F7F3;border:1px solid #CBE5D6;border-radius:12px;margin-bottom:22px;">
+                <tr>
+                  <td style="padding:15px 17px;">
+                    <div style="font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0F6E4A;margin-bottom:5px;">
+                      Need Help With Your Refund?
+                    </div>
+                    <p style="margin:0;font-size:13.5px;line-height:1.6;color:#141413;">
+                      If you have not received your refund yet or have any questions, please call us directly at <a href="tel:8421330688" style="color:#0F6E4A;font-weight:700;text-decoration:underline;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">8421330688</a> (or reply to this email) and we will resolve it immediately.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#3E3D38;">
+                Thank you for your patience, your trust, and for backing a student-built effort. Wishing you safe travels home.
+              </p>
+              <p style="margin:14px 0 0;font-size:14px;line-height:1.6;color:#141413;">
+                Warm regards,<br />
+                <strong>Team BPHC Shuttle</strong><br />
+                <a href="https://bphc-shuttle.vercel.app" style="color:#0F6E4A;text-decoration:none;font-size:13px;font-weight:600;">https://bphc-shuttle.vercel.app</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px;background-color:#F3F0E8;border-top:1px solid #E4E2DA;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#78756C;font-weight:600;">
+              BITS Pilani Hyderabad Campus &bull; BPHC Shuttle
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
@@ -453,14 +575,20 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
     const { bookingId, status } = body
     const cleanStatus = String(status || '').toLowerCase()
+    const isRefundNotice =
+      cleanStatus === 'refund_notice' || cleanStatus === 'refund_confirmed'
 
     if (
       !bookingId ||
-      (cleanStatus !== 'verified' && cleanStatus !== 'rejected' && cleanStatus !== 'waitlisted')
+      (cleanStatus !== 'verified' &&
+        cleanStatus !== 'rejected' &&
+        cleanStatus !== 'waitlisted' &&
+        !isRefundNotice)
     ) {
       return res.status(400).json({
         ok: false,
-        error: 'bookingId and status (verified|rejected|waitlisted) are required',
+        error:
+          'bookingId and status (verified|rejected|waitlisted|refund_notice|refund_confirmed) are required',
       })
     }
 
@@ -523,15 +651,17 @@ export default async function handler(req, res) {
     const dateStr = formatDateReadable(bus?.travel_date)
     const timeStr = formatTime12h(bus?.departure_time)
 
-    const subject =
-      cleanStatus === 'verified'
+    const subject = isRefundNotice
+      ? 'BPHC Shuttle — Important Update & Your 100% Refund'
+      : cleanStatus === 'verified'
         ? `Boarding Pass Verified — BPHC → ${routeCode} (${dateStr} ${timeStr})`
         : cleanStatus === 'waitlisted'
           ? `Moved to Waitlist — ${busLabel} (${dateStr} ${timeStr})`
           : `Action Needed: BPHC Shuttle Payment Verification (${routeName})`
 
-    const html =
-      cleanStatus === 'verified'
+    const html = isRefundNotice
+      ? renderRefundNoticeEmailHtml({ booking, bus, route })
+      : cleanStatus === 'verified'
         ? renderVerifiedEmailHtml({ booking, bus, route, siteOrigin })
         : cleanStatus === 'waitlisted'
           ? renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin })
@@ -547,10 +677,28 @@ export default async function handler(req, res) {
 
     await transporter.sendMail({
       from: `"BPHC Shuttle" <${smtpEmail}>`,
+      replyTo: smtpEmail,
       to: booking.student_email,
       subject,
       html,
     })
+
+    if (isRefundNotice) {
+      const sentAt = new Date().toISOString()
+      const { error: markErr } = await supabase
+        .from('shuttle_bookings')
+        .update({ refund_email_sent_at: sentAt })
+        .eq('id', bookingId)
+      if (markErr) {
+        console.error('send-status-email refund_email_sent_at update error:', markErr)
+      }
+      return res.status(200).json({
+        ok: true,
+        sent: true,
+        to: booking.student_email,
+        refundEmailSentAt: sentAt,
+      })
+    }
 
     return res.status(200).json({ ok: true, sent: true, to: booking.student_email })
   } catch (err) {
