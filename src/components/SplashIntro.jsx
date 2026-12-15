@@ -259,7 +259,7 @@ export default function SplashIntro({
               <div className="flex flex-col items-center">
                 {/* Mode B Top Eyebrow */}
                 <p className="splash-eyebrow-in font-mono-tabular text-[11px] sm:text-[11.5px] font-semibold uppercase tracking-[0.22em] text-[#6B6860] dark:text-[#9C9990]">
-                  BPHC ⟶ RGIA
+                  BPHC ⟶ RGIA · RAIL
                 </p>
 
                 {/* Oversized Tabular Numeral + Pulsing Emerald Dot */}

@@ -35,7 +35,7 @@ const QUICK_FAQS = [
     a: 'Standard booking covers 1 suitcase plus a backpack. If you are travelling with 2 suitcases or 3+ bags, select that option while booking so organizers allocate the right carrier/boot space.',
   },
   {
-    q: 'My bus is full or my flight timing changed — what should I do?',
+    q: 'My bus is full or my flight/train timing changed — what should I do?',
     a: 'Tap "Join Waitlist" on any full bus—no payment needed. Once enough students join, organizers launch an additional bus and notify waitlisted students first on WhatsApp and email. For timing changes, ping any organizer above on WhatsApp.',
   },
 ]

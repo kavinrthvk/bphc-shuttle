@@ -36,6 +36,7 @@ import {
   formatFare,
   formatTime12h,
   getDisplayRefundPolicy,
+  normalizeRouteDisplay,
 } from '../lib/format'
 import QrCodeCanvas from './QrCodeCanvas'
 import PersonAvatar from './PersonAvatar'
@@ -48,7 +49,7 @@ const UNDERTAKING_POINTS = [
   },
   {
     title: 'Travel Buffer',
-    text: 'Reaching times are estimates; please choose a slot with enough buffer for your flight. Organizers are not liable for missed flights.',
+    text: 'Reaching times are estimates; please choose a slot with enough buffer for your flight or train. Organizers are not liable for missed connections.',
   },
   {
     title: 'Punctuality & No-Shows',
@@ -77,10 +78,12 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const modalBodyRef = useRef(null)
   const compressionRunRef = useRef(0)
 
-  const stops = useMemo(() => {
-    const list = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
-    return list.length > 0 ? list : [route?.name || 'RGIA Airport Terminal']
-  }, [route])
+  const normalizedRoute = useMemo(
+    () => normalizeRouteDisplay(route, bus?.route_id),
+    [route, bus?.route_id]
+  )
+
+  const stops = normalizedRoute.stops
 
   const paymentMethods = useMemo(() => {
     const methods = [{ id: 'upi', label: 'UPI QR', icon: Smartphone }]
@@ -429,7 +432,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 id="booking-modal-title"
                 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1.5 truncate"
               >
-                {bus.boarding_point || 'BPHC Main Gate'} → {route?.name || 'RGIA Airport (HYD)'}
+                {bus.boarding_point || 'BPHC Main Gate'} → {normalizedRoute.name}
               </h2>
               <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                 {formatBusLabel(bus)} · {formatDateWithDay(bus.travel_date)} ·{' '}
@@ -641,14 +644,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
               <div>
                 <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                  Flight #{' '}
+                  Flight / Train #{' '}
                   <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
                 </label>
                 <input
                   type="text"
                   value={flightOrTrain}
                   onChange={(e) => setFlightOrTrain(e.target.value)}
-                  placeholder="e.g. 6E 2145 or AI 542"
+                  placeholder="e.g. 6E 2145 or 12723 Telangana Exp"
                   className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
                 />
               </div>
@@ -1285,7 +1288,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           photos={busPhotos}
           videoUrl={busVideoUrl}
           initialTab="exterior"
-          title={`${formatBusLabel(bus)} · ${bus.boarding_point || 'BPHC Main Gate'} → ${route?.name || 'RGIA Airport (HYD)'}`}
+          title={`${formatBusLabel(bus)} · ${bus.boarding_point || 'BPHC Main Gate'} → ${normalizedRoute.name}`}
           subtitle={
             bus.agency_name
               ? `Operated by ${bus.agency_name}${bus.vehicle_type ? ` · ${bus.vehicle_type}` : ''}`

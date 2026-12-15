@@ -66,15 +66,40 @@ function buildSupportWhatsAppUrl(config, siteOrigin, customText) {
   return `https://wa.me/${withCc}?text=${encodeURIComponent(message)}`
 }
 
+function getEmailRouteMeta(route, bus) {
+  const id = String(route?.id || bus?.route_id || '').trim().toLowerCase()
+  const name = String(route?.name || '').trim()
+  const rawCode = String(route?.code || '').trim().toUpperCase()
+  const isStations =
+    id === 'stations' ||
+    id.includes('station') ||
+    id.includes('rail') ||
+    name.toLowerCase().includes('station') ||
+    rawCode === 'SC+' ||
+    rawCode === 'RAIL'
+
+  if (isStations) {
+    return {
+      code: !rawCode || rawCode === 'HYD' ? 'RAIL' : rawCode,
+      name: name || 'Railway Stations',
+    }
+  }
+  return {
+    code: rawCode || 'HYD',
+    name: name || 'RGIA Airport',
+  }
+}
+
 function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
-  const routeCode = route?.code || 'HYD'
-  const routeName = route?.name || 'RGIA Airport (HYD)'
+  const routeMeta = getEmailRouteMeta(route, bus)
+  const routeCode = routeMeta.code
+  const routeName = routeMeta.name
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
   const seatNum = padTwo(booking.seat_number)
   const boardingGate = bus?.boarding_point || 'BITS Pilani Hyderabad Main Gate'
-  const dropStop = booking.drop_stop || 'RGIA Airport (HYD)'
+  const dropStop = booking.drop_stop || routeName
   const operatorLine = bus?.agency_name?.trim()
     ? `Operated by ${bus.agency_name.trim()}${bus?.vehicle_type?.trim() ? ` · ${bus.vehicle_type.trim()}` : ''}`
     : bus?.vehicle_type?.trim() || ''
@@ -99,7 +124,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
                 BPHC &rarr; ${escapeHtml(routeCode)}
               </h1>
               <p style="margin:0;font-size:13.5px;color:#6B6860;">
-                BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
+                ${escapeHtml(boardingGate)} &rarr; ${escapeHtml(dropStop)}
               </p>
               ${
                 operatorLine
@@ -177,7 +202,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
+              BITS Pilani Hyderabad Campus &bull; Student Transit
             </td>
           </tr>
         </table>
@@ -189,7 +214,7 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
 }
 
 function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
-  const routeName = route?.name || 'RGIA Airport (HYD)'
+  const routeName = getEmailRouteMeta(route, bus).name
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
@@ -243,7 +268,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
+              BITS Pilani Hyderabad Campus &bull; Student Transit
             </td>
           </tr>
         </table>
@@ -255,7 +280,7 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
 }
 
 function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) {
-  const routeName = route?.name || 'RGIA Airport (HYD)'
+  const routeName = getEmailRouteMeta(route, bus).name
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
@@ -334,7 +359,7 @@ function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) 
           </tr>
           <tr>
             <td style="padding:14px 26px;background-color:#FAF9F5;border-top:1px solid #EFECE4;text-align:center;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#8A877E;font-weight:600;">
-              BITS Pilani Hyderabad Main Gate &rarr; RGIA Airport (HYD)
+              BITS Pilani Hyderabad Campus &bull; Student Transit
             </td>
           </tr>
         </table>
@@ -486,8 +511,9 @@ export default async function handler(req, res) {
         ? body.siteOrigin.replace(/\/+$/, '')
         : fallbackOrigin
 
-    const routeCode = route?.code || 'HYD'
-    const routeName = route?.name || 'RGIA Airport (HYD)'
+    const routeMeta = getEmailRouteMeta(route, bus)
+    const routeCode = routeMeta.code
+    const routeName = routeMeta.name
     const busLabel = formatBusLabel(bus)
     const dateStr = formatDateReadable(bus?.travel_date)
     const timeStr = formatTime12h(bus?.departure_time)

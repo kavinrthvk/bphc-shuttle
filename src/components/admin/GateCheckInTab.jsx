@@ -296,7 +296,7 @@ export default function GateCheckInTab({
       'Phone',
       'Drop Stop',
       'Luggage',
-      'Flight #',
+      'Flight/Train',
       'Status',
       'Ref/Note',
       'Fare Paid',

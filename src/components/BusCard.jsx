@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { ArrowRight, Bus, Camera, Play } from 'lucide-react'
-import { formatBusLabel, formatDuration, formatFare, formatTime12h } from '../lib/format'
+import {
+  formatBusLabel,
+  formatDuration,
+  formatFare,
+  formatTime12h,
+  normalizeRouteDisplay,
+} from '../lib/format'
 
 function getShortVehicleLabel(vehicleType) {
   const raw = String(vehicleType || '').trim()
@@ -30,10 +36,11 @@ export default function BusCard({
   const features = Array.isArray(bus.features) ? bus.features.filter(Boolean) : []
 
   const duration = formatDuration(bus.departure_time, bus.arrival_time, bus.duration_label)
+  const normalizedRoute = normalizeRouteDisplay(route, bus.route_id)
   const routeDestination =
-    route?.stops?.length === 1
-      ? route.stops[0]
-      : route?.name || 'RGIA Airport (HYD)'
+    normalizedRoute.stops.length === 1
+      ? normalizedRoute.stops[0]
+      : normalizedRoute.name
 
   const boardingLabel = bus.boarding_point || 'BPHC Main Gate'
   const busLabel = formatBusLabel(bus)
@@ -170,9 +177,9 @@ export default function BusCard({
             />
 
             {/* Bottom Overlay Row: Vendor Badge (Left) + Media Pill (Right) */}
-            <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-1.5">
+            <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1.5">
               {vendorBadgeText ? (
-                <span className="min-w-0 inline-flex items-center gap-1.5 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold text-[#F4F2EC]">
+                <span className="min-w-0 inline-flex items-center gap-1.5 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2 py-1 text-[10px] sm:text-[11px] font-semibold text-[#F4F2EC]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
                   <span className="truncate">{vendorBadgeText}</span>
                 </span>
@@ -181,7 +188,7 @@ export default function BusCard({
               )}
 
               {mediaPillLabel && (
-                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono-tabular text-[10px] sm:text-[10.5px] font-semibold text-white">
+                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#141413]/82 backdrop-blur-md border border-white/15 px-2 py-1 font-mono-tabular text-[9.5px] sm:text-[10.5px] font-semibold text-white">
                   {videoUrl ? (
                     <Play className="w-2.5 h-2.5 fill-current text-[#34D399]" />
                   ) : (

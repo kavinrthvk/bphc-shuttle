@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bus, Calendar, Plane, RefreshCw, Shield, Users } from 'lucide-react'
+import {
+  ArrowRight,
+  Bus,
+  Calendar,
+  Plane,
+  RefreshCw,
+  Shield,
+  TrainFront,
+  Users,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import {
   formatDateShort,
   formatDateWithDay,
+  isAirportRoute,
+  isStationsRoute,
+  normalizeRouteDisplay,
   parseTimeToMinutes,
 } from '../lib/format'
 import TopBar from '../components/TopBar'
@@ -19,14 +31,6 @@ import SplashIntro from '../components/SplashIntro'
 
 const FALLBACK_DATES = ['2026-12-16', '2026-12-17']
 
-function isAirportRoute(route) {
-  if (!route) return false
-  const id = String(route.id || '').toLowerCase()
-  const code = String(route.code || '').toUpperCase()
-  const name = String(route.name || '').toLowerCase()
-  return id === 'airport' || id.includes('airport') || code === 'HYD' || name.includes('rgia')
-}
-
 export default function HomePage() {
   const { user, isAdmin, openAuthPrompt, consumePendingAction } = useAuth()
 
@@ -38,6 +42,7 @@ export default function HomePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
 
+  const [selectedRouteId, setSelectedRouteId] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
 
   const [bookingTarget, setBookingTarget] = useState(null)
@@ -118,30 +123,47 @@ export default function HomePage() {
     }
   }, [fetchData])
 
-  // RGIA Airport-only route & buses
-  const airportRoute = useMemo(() => {
-    return routes.find(isAirportRoute) || routes[0] || {
-      id: 'airport',
-      code: 'HYD',
-      name: 'RGIA Airport',
-      subtitle: 'Direct via ORR',
-      stops: ['RGIA Airport Terminal'],
-    }
+  // Order routes deterministically: RGIA Airport first, Railway Stations second
+  const orderedRoutes = useMemo(() => {
+    return [...routes].sort((a, b) => {
+      const aAir = isAirportRoute(a) ? 0 : isStationsRoute(a) ? 1 : 2
+      const bAir = isAirportRoute(b) ? 0 : isStationsRoute(b) ? 1 : 2
+      if (aAir !== bAir) return aAir - bAir
+      return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0)
+    })
   }, [routes])
 
-  const airportBuses = useMemo(() => {
-    if (!routes.length) return buses
-    const matched = buses.filter((b) => b.route_id === airportRoute.id)
-    return matched.length > 0 ? matched : buses
-  }, [buses, routes.length, airportRoute.id])
+  const effectiveRouteId = useMemo(() => {
+    if (selectedRouteId && orderedRoutes.some((r) => r.id === selectedRouteId)) {
+      return selectedRouteId
+    }
+    const airport = orderedRoutes.find((r) => r.id === 'airport' || isAirportRoute(r))
+    return airport?.id || orderedRoutes[0]?.id || ''
+  }, [selectedRouteId, orderedRoutes])
 
-  // Dynamically build available dates from RGIA Airport shuttle_buses (fallback Dec 16–17)
+  const activeRouteRaw = useMemo(
+    () => orderedRoutes.find((r) => r.id === effectiveRouteId) || orderedRoutes[0] || null,
+    [orderedRoutes, effectiveRouteId]
+  )
+
+  const activeRoute = useMemo(
+    () => normalizeRouteDisplay(activeRouteRaw, effectiveRouteId),
+    [activeRouteRaw, effectiveRouteId]
+  )
+
+  const routeBuses = useMemo(() => {
+    if (!effectiveRouteId) return buses
+    return buses.filter((b) => b.route_id === effectiveRouteId)
+  }, [buses, effectiveRouteId])
+
+  // Build date tabs dynamically from buses on the active route (fallback all buses -> Dec 16–17)
   const availableDates = useMemo(() => {
+    const source = routeBuses.length > 0 ? routeBuses : buses
     const unique = Array.from(
-      new Set(airportBuses.map((b) => b.travel_date).filter(Boolean))
+      new Set(source.map((b) => b.travel_date).filter(Boolean))
     ).sort()
     return unique.length > 0 ? unique : FALLBACK_DATES
-  }, [airportBuses])
+  }, [routeBuses, buses])
 
   const activeDate = useMemo(() => {
     if (selectedDate && availableDates.includes(selectedDate)) return selectedDate
@@ -159,22 +181,26 @@ export default function HomePage() {
       return
     }
 
-    if (!airportBuses.length) return
+    if (!buses.length) return
 
     if (pending.action === 'book' && pending.busId) {
-      const targetBus = airportBuses.find((b) => b.id === pending.busId)
+      const targetBus = buses.find((b) => b.id === pending.busId)
       if (targetBus) {
+        const targetRoute = orderedRoutes.find((r) => r.id === targetBus.route_id)
+        setSelectedRouteId(targetBus.route_id)
         setSelectedDate(targetBus.travel_date)
-        setBookingTarget({ bus: targetBus, route: airportRoute })
+        setBookingTarget({ bus: targetBus, route: targetRoute })
       }
     } else if (pending.action === 'waitlist' && pending.busId) {
-      const targetBus = airportBuses.find((b) => b.id === pending.busId)
+      const targetBus = buses.find((b) => b.id === pending.busId)
       if (targetBus) {
+        const targetRoute = orderedRoutes.find((r) => r.id === targetBus.route_id)
+        setSelectedRouteId(targetBus.route_id)
         setSelectedDate(targetBus.travel_date)
-        setWaitlistTarget({ bus: targetBus, route: airportRoute })
+        setWaitlistTarget({ bus: targetBus, route: targetRoute })
       }
     }
-  }, [user, loading, airportBuses, airportRoute, consumePendingAction])
+  }, [user, loading, buses, orderedRoutes, consumePendingAction])
 
   const minGroupSize = Math.max(1, Number(config?.min_group_size) || 12)
 
@@ -186,7 +212,7 @@ export default function HomePage() {
   }, [statsMap])
 
   const visibleBuses = useMemo(() => {
-    return airportBuses
+    return routeBuses
       .filter((b) => !activeDate || b.travel_date === activeDate)
       .sort((a, b) => {
         const ta = parseTimeToMinutes(a.departure_time) ?? 0
@@ -194,7 +220,7 @@ export default function HomePage() {
         if (ta !== tb) return ta - tb
         return Number(a.bus_number || 1) - Number(b.bus_number || 1)
       })
-  }, [airportBuses, activeDate])
+  }, [routeBuses, activeDate])
 
   const handleBookClick = (bus, route) => {
     if (!user) {
@@ -242,23 +268,60 @@ export default function HomePage() {
       <TopBar totalBooked={totalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
-        {/* Clean RGIA Airport Route Header + Live Refresh */}
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <div className="min-w-0 flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981] shrink-0">
-              <Plane className="w-3.5 h-3.5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight truncate">
-                BITS Main Gate → RGIA Airport{' '}
-                <span className="font-mono-tabular text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
-                  (HYD)
-                </span>
-              </p>
-              <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate mt-0.5">
-                {airportRoute.subtitle || 'Direct via ORR'} · SML Executive AC Bus
-              </p>
-            </div>
+        {/* Route Switcher Tabs (RGIA Airport · Railway Stations) */}
+        {orderedRoutes.length > 1 && (
+          <nav
+            aria-label="Shuttle routes"
+            className="bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1"
+          >
+            {orderedRoutes.map((route) => {
+              const active = route.id === effectiveRouteId
+              const isRail = isStationsRoute(route)
+              const count = buses.filter((b) => b.route_id === route.id).length
+              return (
+                <button
+                  key={route.id}
+                  id={`route-tab-${route.id}`}
+                  type="button"
+                  onClick={() => setSelectedRouteId(route.id)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
+                      : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                  }`}
+                >
+                  {isRail ? (
+                    <TrainFront className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                  ) : (
+                    <Plane className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                  )}
+                  <span>{route.name}</span>
+                  {count > 0 && (
+                    <span
+                      className={`font-mono-tabular text-[11px] font-semibold ${
+                        active
+                          ? 'text-white/70 dark:text-[#141413]/65'
+                          : 'text-[#8A877E] dark:text-[#7E7B73]'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+        )}
+
+        {/* Active Route Subtitle + Live Refresh */}
+        <div className="mt-3 flex items-center justify-between gap-2 px-0.5">
+          <div className="min-w-0">
+            <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
+              <span className="font-mono-tabular font-bold text-[#141413] dark:text-[#F4F2EC]">
+                BPHC → {activeRoute.code}
+              </span>
+              {activeRoute.subtitle ? ` · ${activeRoute.subtitle}` : ''}
+            </p>
           </div>
 
           <button
@@ -273,15 +336,15 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* Clean Date Tabs (Dec 16 / Dec 17) */}
+        {/* Date Pill Filter (Dec 16 / Dec 17) */}
         <div
-          className="mt-3.5 bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1"
+          className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
           role="tablist"
           aria-label="Departure dates"
         >
           {availableDates.map((isoDate) => {
             const active = isoDate === activeDate
-            const slotCount = airportBuses.filter((b) => b.travel_date === isoDate).length
+            const slotCount = routeBuses.filter((b) => b.travel_date === isoDate).length
             return (
               <button
                 key={isoDate}
@@ -290,24 +353,18 @@ export default function HomePage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedDate(isoDate)}
-                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] whitespace-nowrap transition cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition cursor-pointer ${
                   active
-                    ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] font-bold shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
-                    : 'text-[#5C5A52] dark:text-[#9C9990] font-semibold hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                    ? 'bg-white dark:bg-[#171716] border-[1.5px] border-[#0F6E4A] dark:border-[#10B981] text-[#141413] dark:text-[#F4F2EC] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
+                    : 'bg-[#FAF9F5] dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] font-medium hover:border-[#CBC8BC] dark:hover:border-[#3D3C38] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                 }`}
               >
                 {active && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#34D399] dark:bg-[#0F6E4A]" />
+                  <span className="w-2 h-2 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
                 )}
                 <span>{formatDateWithDay(isoDate)}</span>
                 {slotCount > 0 && (
-                  <span
-                    className={`font-mono-tabular text-[11px] font-semibold ${
-                      active
-                        ? 'text-white/70 dark:text-[#141413]/65'
-                        : 'text-[#8A877E] dark:text-[#7E7B73]'
-                    }`}
-                  >
+                  <span className="font-mono-tabular text-[11px] font-semibold text-[#78756C] dark:text-[#9C9990]">
                     ({slotCount})
                   </span>
                 )}
@@ -331,7 +388,10 @@ export default function HomePage() {
         )}
 
         {/* Bus List */}
-        <section className="mt-4 space-y-4" aria-label="Available RGIA Airport shuttles">
+        <section
+          className="mt-4 space-y-4"
+          aria-label={`Available ${activeRoute.name} shuttles`}
+        >
           {loading ? (
             [1, 2].map((n) => (
               <div
@@ -357,7 +417,7 @@ export default function HomePage() {
               <BusCard
                 key={bus.id}
                 bus={bus}
-                route={airportRoute}
+                route={activeRouteRaw || activeRoute}
                 stats={statsMap[bus.id]}
                 onBook={handleBookClick}
                 onWaitlist={handleWaitlistClick}
@@ -367,19 +427,19 @@ export default function HomePage() {
           ) : (
             <div className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-7 text-center">
               <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] mx-auto flex items-center justify-center">
-                {airportBuses.length === 0 ? (
+                {buses.length === 0 ? (
                   <Bus className="w-6 h-6" />
                 ) : (
                   <Calendar className="w-6 h-6" />
                 )}
               </div>
               <h2 className="mt-3.5 text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-                No RGIA Airport shuttles scheduled for {formatDateShort(activeDate)}
+                No {activeRoute.name} shuttles scheduled for {formatDateShort(activeDate)}
               </h2>
               <p className="mt-1.5 text-[13.5px] text-[#6B6860] dark:text-[#9C9990] max-w-sm mx-auto leading-relaxed">
-                {airportBuses.length === 0
-                  ? 'Winter Break airport shuttle slots will appear here as soon as organizers publish them.'
-                  : 'Try picking another departure date above.'}
+                {buses.length === 0
+                  ? 'Winter Break shuttle slots will appear here as soon as organizers publish them.'
+                  : 'Try picking another departure date or switching to the other route tab above.'}
               </p>
 
               {isAdmin && (
@@ -414,7 +474,7 @@ export default function HomePage() {
               </h2>
 
               <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
-                Request a dedicated AC shuttle to RGIA Airport for your exact departure time.
+                Request a dedicated AC shuttle to RGIA Airport or Hyderabad Railway Stations for your exact departure time.
               </p>
             </div>
 
@@ -499,6 +559,7 @@ export default function HomePage() {
         <GroupRequestModal
           minGroupSize={minGroupSize}
           defaultDate={activeDate}
+          defaultDestination={activeRoute.isStations ? 'Secunderabad Jn' : 'RGIA Airport'}
           onClose={() => setGroupRequestOpen(false)}
         />
       )}

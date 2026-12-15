@@ -22,6 +22,7 @@ import {
   formatFare,
   formatTicketDate,
   formatTime12h,
+  normalizeRouteDisplay,
   padTwo,
   parseTimeToMinutes,
 } from '../lib/format'
@@ -347,6 +348,7 @@ export default function PassPage() {
           bookings.map((booking) => {
             const bus = busMap[booking.bus_id]
             const route = bus ? routeMap[bus.route_id] : null
+            const normalizedRoute = normalizeRouteDisplay(route, bus?.route_id)
             const statusMeta = getStatusMeta(booking.status)
             const hasDriverInfo = Boolean(
               bus?.driver_name || bus?.driver_phone || bus?.bus_plate
@@ -406,15 +408,15 @@ export default function PassPage() {
                     )}
                   </div>
 
-                  {/* Big Route Code: BPHC → HYD */}
+                  {/* Big Route Code: BPHC → HYD / RAIL */}
                   <div className="mt-5 text-center">
                     <div className="text-[32px] sm:text-[36px] font-extrabold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-none">
                       BPHC <span className="font-semibold text-[#6B6860] dark:text-[#9C9990]">→</span>{' '}
-                      {route?.code || 'HYD'}
+                      {normalizedRoute.code}
                     </div>
                     <p className="mt-2 text-[14px] text-[#6B6860] dark:text-[#9C9990] font-medium">
                       {bus?.boarding_point || 'Main Gate'} to{' '}
-                      {booking.drop_stop || route?.name || 'RGIA Airport (HYD)'}
+                      {booking.drop_stop || normalizedRoute.name}
                     </p>
                   </div>
 
@@ -514,7 +516,7 @@ export default function PassPage() {
                         )}
                         {booking.flight_or_train?.trim() && (
                           <span className="font-mono-tabular text-[#4A4842] dark:text-[#D6D3C9]">
-                            Flight: {booking.flight_or_train.trim()}
+                            Flight/Train: {booking.flight_or_train.trim()}
                           </span>
                         )}
                       </div>

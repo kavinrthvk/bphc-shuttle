@@ -25,6 +25,7 @@ import {
   formatFare,
   formatTime12h,
   generatePassCode,
+  getRoutePillMeta,
   padTwo,
   parseTimeToMinutes,
 } from '../../lib/format'
@@ -664,12 +665,15 @@ export default function UtrQueueTab({
             className="rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] px-3 py-2 text-[13px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
           >
             <option value="all">All Buses</option>
-            {buses.map((b) => (
-              <option key={b.id} value={b.id}>
-                {formatBusLabel(b)} · {formatDateShort(b.travel_date)}{' '}
-                {formatTime12h(b.departure_time)} ({routeMap[b.route_id]?.code || b.route_id})
-              </option>
-            ))}
+            {buses.map((b) => {
+              const pill = getRoutePillMeta(routeMap[b.route_id], b.route_id)
+              return (
+                <option key={b.id} value={b.id}>
+                  {formatBusLabel(b)} ({pill.label}) · {formatDateShort(b.travel_date)}{' '}
+                  {formatTime12h(b.departure_time)}
+                </option>
+              )
+            })}
           </select>
 
           <button
@@ -781,6 +785,7 @@ export default function UtrQueueTab({
             const { bus, route, items, bookedCount, capacity, pendingCount } = group
             const expanded = isGroupExpanded(group)
             const busTitle = bus ? formatBusLabel(bus) : 'Unassigned Bus'
+            const routePill = bus ? getRoutePillMeta(route, bus.route_id) : null
 
             const isFocused = Boolean(focusBusId && focusBusId === group.key)
 
@@ -806,9 +811,11 @@ export default function UtrQueueTab({
                       <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
                         {busTitle}
                       </span>
-                      {route && (
-                        <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wide rounded-full bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#B8B5AC] px-2 py-0.5">
-                          {route.code || route.name}
+                      {routePill && (
+                        <span
+                          className={`font-mono-tabular text-[10.5px] font-bold uppercase tracking-wider rounded-full border px-2 py-0.5 leading-none ${routePill.className}`}
+                        >
+                          {routePill.label}
                         </span>
                       )}
                       {bus?.status === 'full' && (
@@ -1544,7 +1551,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
             </div>
             <div>
               <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                Flight #
+                Flight/Train
               </label>
               <input
                 type="text"

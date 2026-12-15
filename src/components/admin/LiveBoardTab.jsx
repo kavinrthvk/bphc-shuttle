@@ -19,27 +19,13 @@ import {
   formatFare,
   formatTicketDate,
   formatTime12h,
+  getRoutePillMeta,
   padTwo,
   parseTimeToMinutes,
 } from '../../lib/format'
 
 function getRouteShortPill(route, routeId) {
-  const id = String(route?.id || routeId || '').toLowerCase()
-  const name = String(route?.name || '').toLowerCase()
-  const code = String(route?.code || '').trim().toUpperCase()
-
-  if (id.includes('airport') || name.includes('rgia') || name.includes('airport') || code === 'HYD') {
-    return {
-      label: 'RGIA',
-      className:
-        'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#CBE7D7] dark:border-[#10B981]/35',
-    }
-  }
-  return {
-    label: code || 'RGIA',
-    className:
-      'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
-  }
+  return getRoutePillMeta(route, routeId)
 }
 
 function getStudentDedupeKey(row, fallbackIdx = 0) {

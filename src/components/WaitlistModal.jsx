@@ -2,15 +2,22 @@ import { useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, MessageCircle, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { buildNextBusLabel, formatBusLabel, formatDateWithDay, formatTime12h } from '../lib/format'
+import {
+  buildNextBusLabel,
+  formatBusLabel,
+  formatDateWithDay,
+  formatTime12h,
+  normalizeRouteDisplay,
+} from '../lib/format'
 
 export default function WaitlistModal({ bus, route, config, onClose, onJoined }) {
   const { user } = useAuth()
 
-  const stops = useMemo(() => {
-    const list = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
-    return list.length > 0 ? list : [route?.name || 'RGIA Airport Terminal']
-  }, [route])
+  const normalizedRoute = useMemo(
+    () => normalizeRouteDisplay(route, bus?.route_id),
+    [route, bus?.route_id]
+  )
+  const stops = normalizedRoute.stops
 
   const defaultName =
     user?.user_metadata?.full_name ||

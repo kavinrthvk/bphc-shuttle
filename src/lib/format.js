@@ -252,3 +252,105 @@ export function buildNextBusLabel(bus, nextNum = 2) {
   return `${baseLabel} (${Number(nextNum) || 2})`
 }
 
+export const DEFAULT_STATION_STOPS = [
+  'Secunderabad Jn',
+  'Kacheguda',
+  'Charlapalli',
+  'Nampally',
+]
+
+export function isStationsRoute(route, routeId) {
+  const id = String(route?.id || routeId || '').trim().toLowerCase()
+  const name = String(route?.name || '').trim().toLowerCase()
+  const code = String(route?.code || '').trim().toUpperCase()
+  return (
+    id === 'stations' ||
+    id.includes('station') ||
+    id.includes('rail') ||
+    name.includes('station') ||
+    name.includes('secunderabad') ||
+    name.includes('rail') ||
+    code === 'SC+' ||
+    code === 'RAIL'
+  )
+}
+
+export function isAirportRoute(route, routeId) {
+  if (isStationsRoute(route, routeId)) return false
+  const id = String(route?.id || routeId || '').trim().toLowerCase()
+  const name = String(route?.name || '').trim().toLowerCase()
+  const code = String(route?.code || '').trim().toUpperCase()
+  return id === 'airport' || id.includes('airport') || name.includes('rgia') || name.includes('airport') || code === 'HYD'
+}
+
+/**
+ * Normalize route display metadata so the 'stations' route displays clean
+ * railway-station stops, code, and subtitle even if DB columns still hold copied airport defaults.
+ */
+export function normalizeRouteDisplay(route, routeId) {
+  const stations = isStationsRoute(route, routeId)
+  const rawCode = String(route?.code || '').trim().toUpperCase()
+  const rawName = String(route?.name || '').trim()
+  const rawSubtitle = String(route?.subtitle || '').trim()
+  const rawStops = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
+
+  if (stations) {
+    const looksLikeAirportStops =
+      rawStops.length === 0 ||
+      (rawStops.length === 1 && /rgia|airport/i.test(rawStops[0]))
+    const stops = looksLikeAirportStops ? DEFAULT_STATION_STOPS : rawStops
+    const code = !rawCode || rawCode === 'HYD' ? 'RAIL' : rawCode
+    const subtitle =
+      !rawSubtitle || /^direct via orr$/i.test(rawSubtitle)
+        ? 'Secunderabad · Kacheguda · Charlapalli · Nampally'
+        : rawSubtitle
+    return {
+      id: route?.id || routeId || 'stations',
+      isStations: true,
+      code,
+      name: rawName || 'Railway Stations',
+      subtitle,
+      stops,
+    }
+  }
+
+  return {
+    id: route?.id || routeId || 'airport',
+    isStations: false,
+    code: rawCode || 'HYD',
+    name: rawName || 'RGIA Airport',
+    subtitle: rawSubtitle || 'Direct via ORR',
+    stops: rawStops.length > 0 ? rawStops : ['RGIA Airport Terminal'],
+  }
+}
+
+/**
+ * Clean admin pill metadata distinguishing RGIA Airport vs Railway Stations.
+ */
+export function getRoutePillMeta(route, routeId) {
+  if (isStationsRoute(route, routeId)) {
+    return {
+      label: 'RAIL',
+      isStations: true,
+      className:
+        'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 text-[#92400E] dark:text-[#FBBF24] border-[#F5D399] dark:border-[#F59E0B]/40',
+    }
+  }
+  if (isAirportRoute(route, routeId)) {
+    return {
+      label: 'RGIA',
+      isStations: false,
+      className:
+        'bg-[#E8F5EE] dark:bg-[#10B981]/15 text-[#0F6E4A] dark:text-[#10B981] border-[#CBE7D7] dark:border-[#10B981]/35',
+    }
+  }
+  const code = String(route?.code || routeId || 'BUS').trim().toUpperCase().slice(0, 6)
+  return {
+    label: code,
+    isStations: false,
+    className:
+      'bg-[#F6F5F0] dark:bg-[#22211F] text-[#4A4842] dark:text-[#D6D3C9] border-[#DFDDD4] dark:border-[#33322E]',
+  }
+}
+
+
