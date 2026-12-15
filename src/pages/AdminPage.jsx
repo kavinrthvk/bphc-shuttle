@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { buildNextBusLabel, formatBusLabel } from '../lib/format'
+import { buildNextBusLabel, formatBusLabel, normalizeRouteDisplay } from '../lib/format'
 import ThemeToggle from '../components/ThemeToggle'
 import LiveBoardTab from '../components/admin/LiveBoardTab'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
@@ -371,7 +371,7 @@ export default function AdminPage() {
           busId: bus.id,
           newBusNumber: resolvedNewBusNumber,
           newBusLabel: resolvedNewBusLabel,
-          routeName: route?.name || 'RGIA Airport (HYD)',
+          routeName: normalizeRouteDisplay(route, bus.route_id).name,
           travelDate: bus.travel_date,
           departureTime: bus.departure_time,
           fare: bus.fare,

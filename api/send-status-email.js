@@ -75,16 +75,20 @@ function getEmailRouteMeta(route, bus) {
     id.includes('station') ||
     id.includes('rail') ||
     name.toLowerCase().includes('station') ||
+    name.toLowerCase().includes('secunderabad') ||
+    rawCode === 'SC' ||
     rawCode === 'SC+' ||
     rawCode === 'RAIL'
 
   if (isStations) {
     return {
-      code: !rawCode || rawCode === 'HYD' ? 'RAIL' : rawCode,
-      name: name || 'Railway Stations',
+      isStations: true,
+      code: !rawCode || rawCode === 'HYD' || rawCode === 'SC+' ? 'SC' : rawCode,
+      name: 'Secunderabad Jn',
     }
   }
   return {
+    isStations: false,
     code: rawCode || 'HYD',
     name: name || 'RGIA Airport',
   }
@@ -98,8 +102,8 @@ function renderVerifiedEmailHtml({ booking, bus, route, siteOrigin }) {
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
   const seatNum = padTwo(booking.seat_number)
-  const boardingGate = bus?.boarding_point || 'BITS Pilani Hyderabad Main Gate'
-  const dropStop = booking.drop_stop || routeName
+  const boardingGate = bus?.boarding_point || 'BITS Main Gate'
+  const dropStop = routeMeta.isStations ? 'Secunderabad Jn' : booking.drop_stop || routeName
   const operatorLine = bus?.agency_name?.trim()
     ? `Operated by ${bus.agency_name.trim()}${bus?.vehicle_type?.trim() ? ` · ${bus.vehicle_type.trim()}` : ''}`
     : bus?.vehicle_type?.trim() || ''
@@ -280,11 +284,12 @@ function renderRejectedEmailHtml({ booking, bus, route, config, siteOrigin }) {
 }
 
 function renderWaitlistedEmailHtml({ booking, bus, route, config, siteOrigin }) {
-  const routeName = getEmailRouteMeta(route, bus).name
+  const routeMeta = getEmailRouteMeta(route, bus)
+  const routeName = routeMeta.name
   const dateStr = formatDateReadable(bus?.travel_date)
   const timeStr = formatTime12h(bus?.departure_time)
   const busLabel = formatBusLabel(bus)
-  const dropStop = booking.drop_stop || routeName
+  const dropStop = routeMeta.isStations ? 'Secunderabad Jn' : booking.drop_stop || routeName
   const passUrl = `${siteOrigin}/pass`
   const supportWaUrl = buildSupportWhatsAppUrl(
     config,

@@ -432,7 +432,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                 id="booking-modal-title"
                 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC] mt-1.5 truncate"
               >
-                {bus.boarding_point || 'BPHC Main Gate'} → {normalizedRoute.name}
+                {bus.boarding_point || 'BITS Main Gate'} → {normalizedRoute.name}
               </h2>
               <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
                 {formatBusLabel(bus)} · {formatDateWithDay(bus.travel_date)} ·{' '}

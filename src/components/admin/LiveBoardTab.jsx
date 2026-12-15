@@ -20,6 +20,7 @@ import {
   formatTicketDate,
   formatTime12h,
   getRoutePillMeta,
+  normalizeRouteDisplay,
   padTwo,
   parseTimeToMinutes,
 } from '../../lib/format'
@@ -250,11 +251,12 @@ export default function LiveBoardTab({
 
   const handleCopyManifest = async (bus, passengers) => {
     if (!bus) return
-    const route = routeMap[bus.route_id]
+    const route = normalizeRouteDisplay(routeMap[bus.route_id], bus.route_id)
     const label = formatBusLabel(bus)
+    const boarding = bus.boarding_point || 'BITS Main Gate'
     const header = [
       `*BPHC Shuttle — ${label}*`,
-      `${route?.name || bus.route_id} · ${formatDateWithDay(bus.travel_date)} · ${formatTime12h(bus.departure_time)}`,
+      `${boarding} → ${route.name} · ${formatDateWithDay(bus.travel_date)} · ${formatTime12h(bus.departure_time)}`,
       `Verified: ${passengers.length}/${bus.capacity || '?'} · Boarded: ${passengers.filter((p) => p.boarded).length}/${passengers.length}`,
       bus.driver_name || bus.driver_phone || bus.bus_plate
         ? `Driver: ${[bus.driver_name, bus.driver_phone, bus.bus_plate].filter(Boolean).join(' · ')}`
@@ -267,7 +269,7 @@ export default function LiveBoardTab({
         ? ['No verified passengers yet.']
         : passengers.map(
             (p, idx) =>
-              `${idx + 1}. ${p.name} (${p.bits_id || '—'}) — ${p.drop_stop || route?.name || 'Drop'} · ${p.phone || '—'}${p.boarded ? ' [Boarded ✓]' : ''}`
+              `${idx + 1}. ${p.name} (${p.bits_id || '—'}) — ${route.isStations ? 'Secunderabad Jn' : p.drop_stop || route.name} · ${p.phone || '—'}${p.boarded ? ' [Boarded ✓]' : ''}`
           )
 
     const ok = await copyToClipboard([...header, '', ...rows].join('\n'))

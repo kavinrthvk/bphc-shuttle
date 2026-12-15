@@ -249,7 +249,11 @@ export default async function handler(req, res) {
       : `Bus #${newBusNumber}`
     const newBusLabel =
       (typeof body.newBusLabel === 'string' && body.newBusLabel.trim()) || fallbackNewBusLabel
-    const routeName = String(body.routeName || fallbackRouteName || 'RGIA Airport (HYD)').trim()
+    const rawRouteName = String(body.routeName || fallbackRouteName || '').trim()
+    const isStations =
+      String(busRow?.route_id || '').toLowerCase() === 'stations' ||
+      /station|secunderabad|rail/i.test(rawRouteName)
+    const routeName = isStations ? 'Secunderabad Jn' : rawRouteName || 'RGIA Airport'
     const travelDate = formatDateReadable(body.travelDate || busRow?.travel_date || '')
     const departureTime = formatTime12h(body.departureTime || busRow?.departure_time || '')
     const fare = body.fare ?? busRow?.fare ?? 0
@@ -258,7 +262,7 @@ export default async function handler(req, res) {
         ? body.bookingUrl.trim()
         : 'https://bphc-shuttle.vercel.app'
 
-    const subject = `New Bus Open (${newBusLabel}): BPHC → ${routeName} (${travelDate} · ${departureTime})`
+    const subject = `New Bus Open (${newBusLabel}): BITS Main Gate → ${routeName} (${travelDate} · ${departureTime})`
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',

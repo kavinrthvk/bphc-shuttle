@@ -24,6 +24,7 @@ import {
   formatDuration,
   formatFare,
   formatTime12h,
+  normalizeRouteDisplay,
   toTimeInputValue,
 } from '../../lib/format'
 import PersonAvatar from '../PersonAvatar'
@@ -152,7 +153,7 @@ export default function BusesTab({
                     : 'bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990]'
                 }`}
               >
-                {r.name}
+                {normalizeRouteDisplay(r).name}
               </button>
             ))}
           </div>
@@ -192,7 +193,7 @@ export default function BusesTab({
       ) : (
         <div className="space-y-3">
           {visibleBuses.map((bus) => {
-            const route = routeMap[bus.route_id]
+            const routeDisplay = normalizeRouteDisplay(routeMap[bus.route_id], bus.route_id)
             const stats = statsMap[bus.id]
             const booked = Number(stats?.booked_count || 0)
             const waiting = Number(stats?.waitlist_count || 0)
@@ -209,7 +210,7 @@ export default function BusesTab({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
-                        {busLabel} · {route?.name || bus.route_id}
+                        {busLabel} · {bus.boarding_point || 'BITS Main Gate'} → {routeDisplay.name}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] font-bold uppercase border ${

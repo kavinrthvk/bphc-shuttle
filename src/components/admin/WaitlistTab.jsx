@@ -17,6 +17,7 @@ import {
   formatDateWithDay,
   formatFare,
   formatTime12h,
+  normalizeRouteDisplay,
 } from '../../lib/format'
 
 export default function WaitlistTab({
@@ -83,10 +84,11 @@ export default function WaitlistTab({
 
   const handleCopyAlertMessage = async (bus, route, openBusLabel) => {
     const siteUrl = window.location.origin
+    const routeDisplay = normalizeRouteDisplay(route, bus?.route_id)
     const msg = [
       `🚌 *BPHC Shuttle — ${openBusLabel} Now Open!*`,
       ``,
-      `Route: ${route?.name || 'Shuttle'} (${bus?.boarding_point || 'BPHC Main Gate'})`,
+      `Route: ${bus?.boarding_point || 'BITS Main Gate'} → ${routeDisplay.name}`,
       `Date: ${bus ? formatDateWithDay(bus.travel_date) : 'Upcoming'}`,
       `Departure: ${bus ? formatTime12h(bus.departure_time) : 'Scheduled'}`,
       bus?.fare ? `Fare: ${formatFare(bus.fare)} per seat` : '',
@@ -137,6 +139,7 @@ export default function WaitlistTab({
     <div className="space-y-4">
       {groups.map(({ busId, bus, items }) => {
         const route = bus ? routeMap[bus.route_id] : null
+        const routeDisplay = normalizeRouteDisplay(route, bus?.route_id)
         const slotKey = bus ? `${bus.route_id}|${bus.travel_date}|${bus.departure_time}` : ''
         const currentBusNum = Number(bus?.bus_number) || 1
         const latestSlotBus = (slotKey && slotLatestBusMap[slotKey]) || bus
@@ -161,7 +164,7 @@ export default function WaitlistTab({
                 <div>
                   <h3 className="font-bold text-[15px] text-[#141413] dark:text-[#F4F2EC]">
                     {bus ? `${formatBusLabel(bus)} · ` : ''}
-                    {route?.name || 'Shuttle Slot'}
+                    {bus?.boarding_point || 'BITS Main Gate'} → {routeDisplay.name}
                   </h3>
                   {bus && (
                     <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">

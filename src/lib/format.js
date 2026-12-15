@@ -252,12 +252,7 @@ export function buildNextBusLabel(bus, nextNum = 2) {
   return `${baseLabel} (${Number(nextNum) || 2})`
 }
 
-export const DEFAULT_STATION_STOPS = [
-  'Secunderabad Jn',
-  'Kacheguda',
-  'Charlapalli',
-  'Nampally',
-]
+export const DEFAULT_STATION_STOPS = ['Secunderabad Jn']
 
 export function isStationsRoute(route, routeId) {
   const id = String(route?.id || routeId || '').trim().toLowerCase()
@@ -270,6 +265,7 @@ export function isStationsRoute(route, routeId) {
     name.includes('station') ||
     name.includes('secunderabad') ||
     name.includes('rail') ||
+    code === 'SC' ||
     code === 'SC+' ||
     code === 'RAIL'
   )
@@ -284,8 +280,8 @@ export function isAirportRoute(route, routeId) {
 }
 
 /**
- * Normalize route display metadata so the 'stations' route displays clean
- * railway-station stops, code, and subtitle even if DB columns still hold copied airport defaults.
+ * Normalize route display metadata so 'stations' always resolves cleanly to
+ * Secunderabad Jn (Secunderabad Railway Station) with 'Secunderabad Jn' as its sole drop stop.
  */
 export function normalizeRouteDisplay(route, routeId) {
   const stations = isStationsRoute(route, routeId)
@@ -295,22 +291,20 @@ export function normalizeRouteDisplay(route, routeId) {
   const rawStops = Array.isArray(route?.stops) ? route.stops.filter(Boolean) : []
 
   if (stations) {
-    const looksLikeAirportStops =
-      rawStops.length === 0 ||
-      (rawStops.length === 1 && /rgia|airport/i.test(rawStops[0]))
-    const stops = looksLikeAirportStops ? DEFAULT_STATION_STOPS : rawStops
-    const code = !rawCode || rawCode === 'HYD' ? 'RAIL' : rawCode
+    const code = !rawCode || rawCode === 'HYD' || rawCode === 'SC+' ? 'SC' : rawCode
     const subtitle =
-      !rawSubtitle || /^direct via orr$/i.test(rawSubtitle)
-        ? 'Secunderabad · Kacheguda · Charlapalli · Nampally'
+      !rawSubtitle ||
+      /^direct via orr$/i.test(rawSubtitle) ||
+      /kacheguda|charlapalli|nampally/i.test(rawSubtitle)
+        ? 'Secunderabad Railway Station'
         : rawSubtitle
     return {
       id: route?.id || routeId || 'stations',
       isStations: true,
       code,
-      name: rawName || 'Railway Stations',
+      name: 'Secunderabad Jn',
       subtitle,
-      stops,
+      stops: DEFAULT_STATION_STOPS,
     }
   }
 
@@ -325,7 +319,7 @@ export function normalizeRouteDisplay(route, routeId) {
 }
 
 /**
- * Clean admin pill metadata distinguishing RGIA Airport vs Railway Stations.
+ * Clean admin pill metadata distinguishing RGIA Airport vs Secunderabad Jn (RAIL).
  */
 export function getRoutePillMeta(route, routeId) {
   if (isStationsRoute(route, routeId)) {

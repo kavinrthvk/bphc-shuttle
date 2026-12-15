@@ -42,7 +42,7 @@ export default function BusCard({
       ? normalizedRoute.stops[0]
       : normalizedRoute.name
 
-  const boardingLabel = bus.boarding_point || 'BPHC Main Gate'
+  const boardingLabel = bus.boarding_point || 'BITS Main Gate'
   const busLabel = formatBusLabel(bus)
   const agencyName = bus.agency_name?.trim() || ''
   const vehicleType = bus.vehicle_type?.trim() || ''

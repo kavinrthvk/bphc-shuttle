@@ -268,7 +268,7 @@ export default function HomePage() {
       <TopBar totalBooked={totalBooked} />
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
-        {/* Route Switcher Tabs (RGIA Airport · Railway Stations) */}
+        {/* Route Switcher Tabs (RGIA Airport · Secunderabad Jn) */}
         {orderedRoutes.length > 1 && (
           <nav
             aria-label="Shuttle routes"
@@ -276,7 +276,7 @@ export default function HomePage() {
           >
             {orderedRoutes.map((route) => {
               const active = route.id === effectiveRouteId
-              const isRail = isStationsRoute(route)
+              const displayRoute = normalizeRouteDisplay(route)
               const count = buses.filter((b) => b.route_id === route.id).length
               return (
                 <button
@@ -290,12 +290,12 @@ export default function HomePage() {
                       : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                   }`}
                 >
-                  {isRail ? (
+                  {displayRoute.isStations ? (
                     <TrainFront className="w-3.5 h-3.5 shrink-0 opacity-85" />
                   ) : (
                     <Plane className="w-3.5 h-3.5 shrink-0 opacity-85" />
                   )}
-                  <span>{route.name}</span>
+                  <span>{displayRoute.name}</span>
                   {count > 0 && (
                     <span
                       className={`font-mono-tabular text-[11px] font-semibold ${
@@ -318,7 +318,7 @@ export default function HomePage() {
           <div className="min-w-0">
             <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
               <span className="font-mono-tabular font-bold text-[#141413] dark:text-[#F4F2EC]">
-                BPHC → {activeRoute.code}
+                BITS Main Gate → {activeRoute.name}
               </span>
               {activeRoute.subtitle ? ` · ${activeRoute.subtitle}` : ''}
             </p>
@@ -474,7 +474,7 @@ export default function HomePage() {
               </h2>
 
               <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
-                Request a dedicated AC shuttle to RGIA Airport or Hyderabad Railway Stations for your exact departure time.
+                Request a dedicated AC shuttle to RGIA Airport or Secunderabad Jn for your exact departure time.
               </p>
             </div>
 

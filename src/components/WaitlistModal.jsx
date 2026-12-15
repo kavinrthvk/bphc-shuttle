@@ -105,7 +105,8 @@ export default function WaitlistModal({ bus, route, config, onClose, onJoined })
               {submitted ? "You're on the Waitlist" : 'Join Waitlist for Next Bus'}
             </h2>
             <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
-              {route?.name} · {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)}
+              {bus.boarding_point || 'BITS Main Gate'} → {normalizedRoute.name} ·{' '}
+              {formatDateWithDay(bus.travel_date)} · {formatTime12h(bus.departure_time)}
             </p>
           </div>
 

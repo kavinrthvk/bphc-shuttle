@@ -24,6 +24,7 @@ import {
   formatDateShort,
   formatDateWithDay,
   formatTime12h,
+  normalizeRouteDisplay,
   padTwo,
 } from '../../lib/format'
 import QrScannerPanel from './QrScannerPanel'
@@ -375,12 +376,16 @@ export default function GateCheckInTab({
             }}
             className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] px-3 py-2.5 text-[13.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:bg-white dark:focus:bg-[#141413] focus:border-[#141413] dark:focus:border-[#F4F2EC]"
           >
-            {buses.map((b) => (
-              <option key={b.id} value={b.id}>
-                {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
-                {formatTime12h(b.departure_time)} · {routeMap[b.route_id]?.name || b.route_id}
-              </option>
-            ))}
+            {buses.map((b) => {
+              const rm = normalizeRouteDisplay(routeMap[b.route_id], b.route_id)
+              return (
+                <option key={b.id} value={b.id}>
+                  {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
+                  {formatTime12h(b.departure_time)} · {b.boarding_point || 'BITS Main Gate'} →{' '}
+                  {rm.name}
+                </option>
+              )
+            })}
           </select>
         </div>
 

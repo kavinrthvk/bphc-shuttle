@@ -14,13 +14,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { formatDateWithDay, formatTime12h } from '../lib/format'
 
-const GROUP_DESTINATIONS = [
-  'RGIA Airport',
-  'Secunderabad Jn',
-  'Kacheguda',
-  'Charlapalli',
-  'Nampally',
-]
+const GROUP_DESTINATIONS = ['RGIA Airport', 'Secunderabad Jn']
 
 export default function GroupRequestModal({
   minGroupSize = 12,

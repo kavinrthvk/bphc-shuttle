@@ -180,13 +180,16 @@ export default function PassPage() {
     if (!booking) return
     const bus = busMap[booking.bus_id]
     const route = bus ? routeMap[bus.route_id] : null
+    const normalized = normalizeRouteDisplay(route, bus?.route_id)
+    const boarding = bus?.boarding_point || 'BITS Main Gate'
+    const dropLabel = normalized.isStations ? 'Secunderabad Jn' : booking.drop_stop || normalized.name
     const text = [
       `BPHC Shuttle Boarding Pass (${booking.pass_code || 'PASS'})`,
-      `Route: BPHC → ${route?.code || route?.name || 'Shuttle'}`,
+      `Route: ${boarding} → ${dropLabel}`,
       `Date: ${bus ? formatTicketDate(bus.travel_date) : '-'} | Time: ${bus ? formatTime12h(bus.departure_time) : '-'}`,
       `Bus: ${formatBusLabel(bus)} | Seat: ${String(booking.status || '').toLowerCase() === 'waitlisted' ? 'Waitlisted' : padTwo(booking.seat_number)}`,
       `Passenger: ${booking.name} (${booking.bits_id})`,
-      `Drop: ${booking.drop_stop}`,
+      `Drop: ${dropLabel}`,
       bus?.driver_name ? `Driver: ${bus.driver_name} (${bus.driver_phone || ''})` : '',
       bus?.bus_plate ? `Plate: ${bus.bus_plate}` : '',
     ]
@@ -408,15 +411,17 @@ export default function PassPage() {
                     )}
                   </div>
 
-                  {/* Big Route Code: BPHC → HYD / RAIL */}
+                  {/* Big Route Code: BPHC → HYD / SC */}
                   <div className="mt-5 text-center">
                     <div className="text-[32px] sm:text-[36px] font-extrabold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-none">
                       BPHC <span className="font-semibold text-[#6B6860] dark:text-[#9C9990]">→</span>{' '}
                       {normalizedRoute.code}
                     </div>
                     <p className="mt-2 text-[14px] text-[#6B6860] dark:text-[#9C9990] font-medium">
-                      {bus?.boarding_point || 'Main Gate'} to{' '}
-                      {booking.drop_stop || normalizedRoute.name}
+                      {bus?.boarding_point || 'BITS Main Gate'} →{' '}
+                      {normalizedRoute.isStations
+                        ? 'Secunderabad Jn'
+                        : booking.drop_stop || normalizedRoute.name}
                     </p>
                   </div>
 
@@ -488,7 +493,7 @@ export default function PassPage() {
                         Drop Stop
                       </span>
                       <span className="font-medium text-[#141413] dark:text-[#F4F2EC]">
-                        {booking.drop_stop}
+                        {normalizedRoute.isStations ? 'Secunderabad Jn' : booking.drop_stop}
                       </span>
                     </div>
                     <div>

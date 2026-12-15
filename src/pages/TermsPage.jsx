@@ -5,7 +5,7 @@ const TERMS_SECTIONS = [
   {
     num: '01',
     heading: 'Service',
-    body: 'BPHC Shuttle coordinates scheduled AC shuttle transport between BITS Pilani, Hyderabad Campus (Main Gate) and RGIA Airport (HYD) / Hyderabad Railway Stations (Secunderabad Jn, Kacheguda, Charlapalli, Nampally). All fares are displayed and charged in INR (₹).',
+    body: 'BPHC Shuttle coordinates scheduled AC shuttle transport between BITS Pilani, Hyderabad Campus (Main Gate) and RGIA Airport (HYD) / Secunderabad Railway Station (Secunderabad Jn). All fares are displayed and charged in INR (₹).',
   },
   {
     num: '02',

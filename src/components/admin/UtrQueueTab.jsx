@@ -26,6 +26,7 @@ import {
   formatTime12h,
   generatePassCode,
   getRoutePillMeta,
+  normalizeRouteDisplay,
   padTwo,
   parseTimeToMinutes,
 } from '../../lib/format'
@@ -1296,7 +1297,11 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
 
   const [busId, setBusId] = useState(buses[0]?.id || '')
   const selectedBus = buses.find((b) => b.id === busId) || buses[0]
-  const stops = routeMap[selectedBus?.route_id]?.stops || ['RGIA Airport Terminal']
+  const selectedRouteMeta = normalizeRouteDisplay(
+    routeMap[selectedBus?.route_id],
+    selectedBus?.route_id
+  )
+  const stops = selectedRouteMeta.stops
 
   const [name, setName] = useState('')
   const [studentEmail, setStudentEmail] = useState('')
@@ -1308,7 +1313,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
   const [utr, setUtr] = useState(
     () => `CASH-${Math.floor(100000 + Math.random() * 900000)}`
   )
-  const [farePaid, setFarePaid] = useState(selectedBus?.fare ?? 380)
+  const [farePaid, setFarePaid] = useState(selectedBus?.fare ?? 410)
   const [status, setStatus] = useState('verified')
   const [paymentMethod, setPaymentMethod] = useState('cash')
   const [error, setError] = useState('')
@@ -1319,7 +1324,7 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
     const nextBus = buses.find((b) => b.id === nextId)
     if (nextBus) {
       setFarePaid(nextBus.fare)
-      const nextStops = routeMap[nextBus.route_id]?.stops || []
+      const nextStops = normalizeRouteDisplay(routeMap[nextBus.route_id], nextBus.route_id).stops
       if (nextStops.length > 0) setDropStop(nextStops[0])
     }
   }
@@ -1421,12 +1426,16 @@ function ManualBookingModal({ buses, routes, bookings, verifier, onClose, onSave
               Bus Slot
             </label>
             <select value={busId} onChange={(e) => handleBusChange(e.target.value)} className={inputCls}>
-              {buses.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
-                  {formatTime12h(b.departure_time)} · {routeMap[b.route_id]?.name || b.route_id}
-                </option>
-              ))}
+              {buses.map((b) => {
+                const rm = normalizeRouteDisplay(routeMap[b.route_id], b.route_id)
+                return (
+                  <option key={b.id} value={b.id}>
+                    {formatBusLabel(b)} · {formatDateShort(b.travel_date)} ·{' '}
+                    {formatTime12h(b.departure_time)} · {b.boarding_point || 'BITS Main Gate'} →{' '}
+                    {rm.name}
+                  </option>
+                )
+              })}
             </select>
           </div>
 
