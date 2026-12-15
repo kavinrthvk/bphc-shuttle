@@ -590,12 +590,12 @@ export default function SettingsTeamTab({
                     : 'bg-[#A6A298] dark:bg-[#5E5C55]'
                 }`}
               />
-              <span>Show Total Seats Booked Counter on Home Top</span>
+              <span>Show Total Seats Booked at Top of Home Page</span>
             </h3>
             <p className="text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
-              Controls only the total seats booked pill at the top of{' '}
-              <code className="font-mono-tabular">/</code>. Individual bus cards always show live
-              capacity and seats left.
+              Controls only the global total bookings pill at the top of{' '}
+              <code className="font-mono-tabular">/</code>. Per-bus live seat counts are toggled
+              independently in Buses or Live Board.
             </p>
           </div>
 

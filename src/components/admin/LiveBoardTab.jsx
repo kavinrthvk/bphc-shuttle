@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { supabase } from '../../lib/supabase'
 import {
   copyToClipboard,
   downloadCsv,
@@ -57,6 +58,44 @@ export default function LiveBoardTab({
 
   const [dateFilter, setDateFilter] = useState('all')
   const [manifestBusId, setManifestBusId] = useState('')
+  const [togglingLiveId, setTogglingLiveId] = useState('')
+  const [optimisticLiveMap, setOptimisticLiveMap] = useState({})
+
+  const getBusLiveCountShown = (bus) =>
+    Object.prototype.hasOwnProperty.call(optimisticLiveMap, bus.id)
+      ? optimisticLiveMap[bus.id]
+      : bus.show_live_count === true
+
+  const handleToggleLiveCount = async (bus) => {
+    if (!canVerify || togglingLiveId) return
+    const current = getBusLiveCountShown(bus)
+    const nextValue = !current
+    const label = formatBusLabel(bus)
+    setTogglingLiveId(bus.id)
+    setOptimisticLiveMap((prev) => ({ ...prev, [bus.id]: nextValue }))
+    try {
+      const { error } = await supabase
+        .from('shuttle_buses')
+        .update({ show_live_count: nextValue })
+        .eq('id', bus.id)
+      if (error) throw error
+      onToast?.(
+        nextValue
+          ? `${label}: Live seat count shown on /`
+          : `${label}: Live seat count hidden on /`
+      )
+      await onRefresh?.()
+    } catch (err) {
+      onToast?.(err?.message || `Failed to update live count for ${label}`, 'error')
+    } finally {
+      setOptimisticLiveMap((prev) => {
+        const next = { ...prev }
+        delete next[bus.id]
+        return next
+      })
+      setTogglingLiveId('')
+    }
+  }
 
   const routeMap = useMemo(() => {
     const map = {}
@@ -530,6 +569,8 @@ export default function LiveBoardTab({
                   const isPaused = String(bus.status || '').toLowerCase() === 'paused'
                   const allBoarded =
                     metrics.verified > 0 && metrics.boarded >= metrics.verified
+                  const isLiveShown = getBusLiveCountShown(bus)
+                  const isTogglingLive = togglingLiveId === bus.id
 
                   return (
                     <article
@@ -651,6 +692,49 @@ export default function LiveBoardTab({
                             </span>
                           </div>
                         </div>
+
+                        {/* Per-Bus Live Count Visibility Toggle (Owner & Ops only) */}
+                        {canVerify && (
+                          <div className="pt-1.5 border-t border-[#F1EFE8] dark:border-[#232220] flex items-center justify-between gap-2 text-[10.5px]">
+                            <span
+                              id={`liveboard-live-count-label-${bus.id}`}
+                              className="font-medium text-[#6B6860] dark:text-[#9C9990]"
+                            >
+                              Live Count
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`font-mono-tabular text-[10px] font-semibold ${
+                                  isLiveShown
+                                    ? 'text-[#0F6E4A] dark:text-[#10B981]'
+                                    : 'text-[#8A877E] dark:text-[#7E7B73]'
+                                }`}
+                              >
+                                {isLiveShown ? 'Shown' : 'Hidden'}
+                              </span>
+                              <button
+                                id={`liveboard-toggle-live-count-${bus.id}`}
+                                type="button"
+                                role="switch"
+                                aria-labelledby={`liveboard-live-count-label-${bus.id}`}
+                                aria-checked={isLiveShown}
+                                disabled={isTogglingLive}
+                                onClick={() => handleToggleLiveCount(bus)}
+                                className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
+                                  isLiveShown
+                                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                                    : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                                    isLiveShown ? 'translate-x-3.5' : 'translate-x-0.5'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Quick Actions Footer */}

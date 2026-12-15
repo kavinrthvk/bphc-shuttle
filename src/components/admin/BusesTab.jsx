@@ -4,6 +4,8 @@ import {
   Camera,
   CopyPlus,
   Edit3,
+  Eye,
+  EyeOff,
   ImagePlus,
   Loader2,
   MessageCircle,
@@ -45,6 +47,9 @@ export default function BusesTab({
   // null | { mode: 'new' } | { mode: 'edit', bus } | { mode: 'duplicate', sourceBus, nextNum, nextLabel }
   const [editorState, setEditorState] = useState(null)
   const [busyId, setBusyId] = useState('')
+  const [togglingLiveId, setTogglingLiveId] = useState('')
+  const [bulkLiveAction, setBulkLiveAction] = useState('') // '' | 'show' | 'hide'
+  const [optimisticLiveMap, setOptimisticLiveMap] = useState({})
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -68,6 +73,80 @@ export default function BusesTab({
   const visibleBuses = useMemo(() => {
     return buses.filter((b) => routeFilter === 'all' || b.route_id === routeFilter)
   }, [buses, routeFilter])
+
+  const getBusLiveCountShown = (bus) =>
+    Object.prototype.hasOwnProperty.call(optimisticLiveMap, bus.id)
+      ? optimisticLiveMap[bus.id]
+      : bus.show_live_count === true
+
+  const liveShownTotal = useMemo(() => {
+    return buses.reduce((count, b) => {
+      const shown = Object.prototype.hasOwnProperty.call(optimisticLiveMap, b.id)
+        ? optimisticLiveMap[b.id]
+        : b.show_live_count === true
+      return count + (shown ? 1 : 0)
+    }, 0)
+  }, [buses, optimisticLiveMap])
+
+  const handleToggleLiveCount = async (bus) => {
+    if (togglingLiveId || bulkLiveAction) return
+    const current = getBusLiveCountShown(bus)
+    const nextValue = !current
+    const label = formatBusLabel(bus)
+    setTogglingLiveId(bus.id)
+    setOptimisticLiveMap((prev) => ({ ...prev, [bus.id]: nextValue }))
+    try {
+      const { error } = await supabase
+        .from('shuttle_buses')
+        .update({ show_live_count: nextValue })
+        .eq('id', bus.id)
+      if (error) throw error
+      onToast(
+        nextValue
+          ? `${label}: Live seat count shown on /`
+          : `${label}: Live seat count hidden on /`
+      )
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || `Failed to update live count for ${label}`, 'error')
+    } finally {
+      setOptimisticLiveMap((prev) => {
+        const next = { ...prev }
+        delete next[bus.id]
+        return next
+      })
+      setTogglingLiveId('')
+    }
+  }
+
+  const handleBulkLiveCount = async (nextValue) => {
+    if (!buses.length || bulkLiveAction || togglingLiveId) return
+    const actionKey = nextValue ? 'show' : 'hide'
+    const allIds = buses.map((b) => b.id)
+    const nextMap = {}
+    for (const id of allIds) nextMap[id] = nextValue
+
+    setBulkLiveAction(actionKey)
+    setOptimisticLiveMap(nextMap)
+    try {
+      const { error } = await supabase
+        .from('shuttle_buses')
+        .update({ show_live_count: nextValue })
+        .in('id', allIds)
+      if (error) throw error
+      onToast(
+        nextValue
+          ? `Live seat counts shown on all ${allIds.length} buses`
+          : `Live seat counts hidden on all ${allIds.length} buses`
+      )
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Failed to bulk update live seat counts', 'error')
+    } finally {
+      setOptimisticLiveMap({})
+      setBulkLiveAction('')
+    }
+  }
 
   const handleTogglePause = async (bus) => {
     setBusyId(bus.id)
@@ -173,6 +252,57 @@ export default function BusesTab({
         </button>
       </div>
 
+      {/* Quick Bulk Controls for Per-Bus Live Seat Counts */}
+      {buses.length > 0 && (
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[13px] font-bold text-[#141413] dark:text-[#F4F2EC] flex items-center gap-2">
+              <span>Home Page Live Seat Counts</span>
+              <span className="font-mono-tabular text-[11px] font-semibold rounded-full bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#B5B2A8] px-2 py-0.5">
+                {liveShownTotal}/{buses.length} showing
+              </span>
+            </p>
+            <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+              Hidden buses show capacity &amp; &ldquo;Seats Open&rdquo; on{' '}
+              <code className="font-mono-tabular">/</code> (exact counts always stay visible in{' '}
+              <code className="font-mono-tabular">/admin</code>).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              id="btn-show-all-counts"
+              type="button"
+              disabled={Boolean(bulkLiveAction) || liveShownTotal === buses.length}
+              onClick={() => handleBulkLiveCount(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBE7D7] dark:border-[#10B981]/40 bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D8EFE2] dark:hover:bg-[#10B981]/25 disabled:opacity-45 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[12px] px-3 py-1.5 transition cursor-pointer"
+            >
+              {bulkLiveAction === 'show' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Eye className="w-3.5 h-3.5" />
+              )}
+              <span>Show All Counts</span>
+            </button>
+
+            <button
+              id="btn-hide-all-counts"
+              type="button"
+              disabled={Boolean(bulkLiveAction) || liveShownTotal === 0}
+              onClick={() => handleBulkLiveCount(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:border-[#141413] dark:hover:border-[#F4F2EC] disabled:opacity-45 text-[#141413] dark:text-[#F4F2EC] font-semibold text-[12px] px-3 py-1.5 transition cursor-pointer"
+            >
+              {bulkLiveAction === 'hide' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5 text-[#78756C] dark:text-[#9C9990]" />
+              )}
+              <span>Hide All Counts</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {visibleBuses.length === 0 ? (
         <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-8 text-center space-y-3">
           <p className="text-[14.5px] font-semibold text-[#141413] dark:text-[#F4F2EC]">
@@ -200,6 +330,8 @@ export default function BusesTab({
             const photos = Array.isArray(bus.photos) ? bus.photos.filter(Boolean) : []
             const isPaused = bus.status === 'paused'
             const busLabel = formatBusLabel(bus)
+            const isLiveShown = getBusLiveCountShown(bus)
+            const isTogglingLive = togglingLiveId === bus.id || Boolean(bulkLiveAction)
 
             return (
               <div
@@ -260,6 +392,45 @@ export default function BusesTab({
                         seats
                       </span>
                     </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span
+                      id={`bus-live-count-label-${bus.id}`}
+                      className="text-[#6B6860] dark:text-[#9C9990]"
+                    >
+                      Live Count
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-mono-tabular text-[11px] font-semibold ${
+                          isLiveShown
+                            ? 'text-[#0F6E4A] dark:text-[#10B981]'
+                            : 'text-[#8A877E] dark:text-[#7E7B73]'
+                        }`}
+                      >
+                        {isLiveShown ? 'Shown on /' : 'Hidden on /'}
+                      </span>
+                      <button
+                        id={`bus-toggle-live-count-${bus.id}`}
+                        type="button"
+                        role="switch"
+                        aria-labelledby={`bus-live-count-label-${bus.id}`}
+                        aria-checked={isLiveShown}
+                        disabled={isTogglingLive}
+                        onClick={() => handleToggleLiveCount(bus)}
+                        className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
+                          isLiveShown
+                            ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                            : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                            isLiveShown ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-3">
                     <span className="text-[#6B6860] dark:text-[#9C9990]">
@@ -507,6 +678,7 @@ function BusEditorModal({
   const [capacity, setCapacity] = useState(seed?.capacity ?? 22)
   const [fare, setFare] = useState(seed?.fare ?? 410)
   const [status, setStatus] = useState(isEdit ? bus?.status || 'open' : 'open')
+  const [showLiveCount, setShowLiveCount] = useState(() => seed?.show_live_count === true)
   const [features, setFeatures] = useState(
     Array.isArray(seed?.features) ? seed.features : ['AC', 'Pushback', 'Luggage']
   )
@@ -608,6 +780,7 @@ function BusEditorModal({
         capacity: Math.max(1, Number(capacity) || 22),
         fare: Math.max(0, Number(fare) || 0),
         status,
+        show_live_count: Boolean(showLiveCount),
         features,
         photos,
         video_url: videoUrl.trim() || null,
@@ -871,6 +1044,40 @@ function BusEditorModal({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Per-Bus Live Seat Count Toggle */}
+          <div className="rounded-xl bg-[#FAF9F5] dark:bg-[#121211] border border-[#E4E2DA] dark:border-[#2A2926] px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p
+                id="modal-label-show-live-count"
+                className="text-[13px] font-bold text-[#141413] dark:text-[#F4F2EC]"
+              >
+                Show Live Seat Count on Home Card
+              </p>
+              <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+                When off, students see total capacity &amp; &ldquo;Seats Open&rdquo; until full.
+              </p>
+            </div>
+            <button
+              id="modal-toggle-show-live-count"
+              type="button"
+              role="switch"
+              aria-labelledby="modal-label-show-live-count"
+              aria-checked={showLiveCount}
+              onClick={() => setShowLiveCount((prev) => !prev)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                showLiveCount
+                  ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                  : 'bg-[#DFDDD4] dark:bg-[#2E2D2A] border-[#D0CEC4] dark:border-[#3A3935]'
+              }`}
+            >
+              <span
+                className={`inline-block h-4.5 w-4.5 rounded-full bg-white dark:bg-[#0E0E0D] shadow-xs transition-transform ${
+                  showLiveCount ? 'translate-x-5.5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
           </div>
 
           {/* Bus WhatsApp Group Link (Unlocked ONLY When Verified) */}

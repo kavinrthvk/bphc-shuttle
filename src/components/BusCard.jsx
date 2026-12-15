@@ -215,70 +215,92 @@ export default function BusCard({
           </div>
         )}
 
-        {/* Live Seat-Dot Strip */}
+        {/* Seat Availability Section (Per-Bus show_live_count Toggle) */}
         <div className="mt-4">
-          <div className="flex items-center justify-between gap-2.5">
-            <div
-              className={`flex-1 flex flex-wrap items-center ${isCompactDots ? 'gap-1' : 'gap-1.5'}`}
-              aria-label={`${Math.min(bookedCount, capacity)} of ${capacity} seats booked`}
-            >
-              {Array.from({ length: capacity }).map((_, i) => {
-                const filled = isFull || i < bookedCount
-                const dotColor = isFull
-                  ? 'bg-[#141413] dark:bg-[#D6D3C9] border-[#141413] dark:border-[#D6D3C9]'
-                  : filled
-                    ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
-                    : 'bg-white dark:bg-transparent border-[#D6D3C8] dark:border-[#2E2D2A]'
-                return (
-                  <span
-                    key={i}
-                    className={`${
-                      isCompactDots
-                        ? 'h-[8px] w-[14px]'
-                        : 'h-[11px] flex-1 min-w-[10px] max-w-[26px]'
-                    } rounded-full border transition-colors ${dotColor}`}
-                  />
-                )
-              })}
-            </div>
+          {bus.show_live_count === true ? (
+            <>
+              <div className="flex items-center justify-between gap-2.5">
+                <div
+                  className={`flex-1 flex flex-wrap items-center ${isCompactDots ? 'gap-1' : 'gap-1.5'}`}
+                  aria-label={`${Math.min(bookedCount, capacity)} of ${capacity} seats booked`}
+                >
+                  {Array.from({ length: capacity }).map((_, i) => {
+                    const filled = isFull || i < bookedCount
+                    const dotColor = isFull
+                      ? 'bg-[#141413] dark:bg-[#D6D3C9] border-[#141413] dark:border-[#D6D3C9]'
+                      : filled
+                        ? 'bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981]'
+                        : 'bg-white dark:bg-transparent border-[#D6D3C8] dark:border-[#2E2D2A]'
+                    return (
+                      <span
+                        key={i}
+                        className={`${
+                          isCompactDots
+                            ? 'h-[8px] w-[14px]'
+                            : 'h-[11px] flex-1 min-w-[10px] max-w-[26px]'
+                        } rounded-full border transition-colors ${dotColor}`}
+                      />
+                    )
+                  })}
+                </div>
 
-            {isFull && (
-              <span className="shrink-0 font-mono-tabular text-[11px] font-bold tracking-tight bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
-                {capacity}/{capacity} FULL
-              </span>
-            )}
-          </div>
-
-          <div className="mt-2 flex items-center justify-between gap-2 text-[12.5px]">
-            {isFull ? (
-              <p className="text-[#78756C] dark:text-[#9C9990]">
-                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                  {capacity} / {capacity}
-                </span>{' '}
-                seats filled
-                {waitlistCount > 0 && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <span className="font-mono-tabular font-medium text-[#B45309] dark:text-[#F59E0B]">
-                      {waitlistCount} on waitlist
-                    </span>
-                  </>
+                {isFull && (
+                  <span className="shrink-0 font-mono-tabular text-[11px] font-bold tracking-tight bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
+                    {capacity}/{capacity} FULL
+                  </span>
                 )}
-              </p>
-            ) : (
-              <p className="text-[#6B6860] dark:text-[#9C9990]">
-                <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                  {bookedCount} / {capacity}
-                </span>{' '}
-                seats ·{' '}
-                <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
-                  {seatsLeft}
-                </span>{' '}
-                {seatsLeft === 1 ? 'seat left' : 'seats left'}
-              </p>
-            )}
-          </div>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-2 text-[12.5px]">
+                {isFull ? (
+                  <p className="text-[#78756C] dark:text-[#9C9990]">
+                    <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                      {capacity} / {capacity}
+                    </span>{' '}
+                    booked
+                    {waitlistCount > 0 && (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <span className="font-mono-tabular font-medium text-[#B45309] dark:text-[#F59E0B]">
+                          {waitlistCount} on waitlist
+                        </span>
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <p className="text-[#6B6860] dark:text-[#9C9990]">
+                    <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
+                      {bookedCount} / {capacity}
+                    </span>{' '}
+                    booked ·{' '}
+                    <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                      {seatsLeft}
+                    </span>{' '}
+                    {seatsLeft === 1 ? 'seat left' : 'seats left'}
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2.5">
+              <span className="font-mono-tabular text-[12.5px] font-semibold text-[#5C5A52] dark:text-[#B5B2A8]">
+                {capacity} {capacity === 1 ? 'seat' : 'seats'}
+              </span>
+
+              {isFull ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 px-2.5 py-0.5 font-mono-tabular text-[11px] font-bold text-[#B45309] dark:text-[#F59E0B]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B]" />
+                  <span>Bus Full</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                  <span>Seats Open</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -302,7 +324,7 @@ export default function BusCard({
             onClick={() => onWaitlist(bus, route)}
             className="inline-flex items-center justify-center rounded-xl bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[13.5px] sm:text-[14px] px-4 py-3 active:scale-[0.98] transition cursor-pointer"
           >
-            Bus Full — Join Waitlist
+            Bus Full · Join Waitlist
           </button>
         ) : (
           <button

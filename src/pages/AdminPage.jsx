@@ -456,6 +456,7 @@ export default function AdminPage() {
         photos: bus.photos || [],
         video_url: bus.video_url || null,
         status: 'open',
+        show_live_count: Boolean(bus.show_live_count),
         driver_name: null,
         driver_phone: null,
         bus_plate: null,
