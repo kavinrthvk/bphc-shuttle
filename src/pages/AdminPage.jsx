@@ -882,6 +882,9 @@ export default function AdminPage() {
             waitlistCount={waitlist.length}
             initialStatusFilter={utrNav.statusFilter}
             focusBusId={utrNav.focusBusId}
+            onBookingDeleted={(bookingId) =>
+              setBookings((prev) => prev.filter((b) => b.id !== bookingId))
+            }
             onReload={() => fetchAll({ silent: true })}
             onToast={showToast}
           />

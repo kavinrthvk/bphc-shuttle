@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   Banknote,
   Check,
   ChevronDown,
   Clock,
   Copy,
   ExternalLink,
+  Flag,
   Image as ImageIcon,
   Loader2,
+  MessageCircle,
+  Pencil,
   Phone,
   Plus,
   RotateCcw,
   Search,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react'
@@ -33,6 +38,25 @@ import {
 import PersonAvatar from '../PersonAvatar'
 
 const VERIFIER_STORAGE_KEY = 'bphc_shuttle_verifier_name'
+
+function getTenDigitPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '')
+  if (digits.length > 10 && digits.startsWith('91')) {
+    return digits.slice(-10)
+  }
+  return digits.slice(-10)
+}
+
+function resolveBookingFlag(bk, overrides) {
+  if (!bk) return { flagged: false, note: '' }
+  const ov = overrides && Object.prototype.hasOwnProperty.call(overrides, bk.id) ? overrides[bk.id] : null
+  const flagged = ov && ov.payment_flagged !== undefined ? Boolean(ov.payment_flagged) : bk.payment_flagged === true
+  const rawNote = ov && ov.flag_note !== undefined ? ov.flag_note : bk.flag_note
+  return {
+    flagged,
+    note: typeof rawNote === 'string' ? rawNote.trim() : '',
+  }
+}
 
 function getPaymentMethodMeta(rawMethod) {
   const m = String(rawMethod || 'upi').trim().toLowerCase()
@@ -69,6 +93,7 @@ export default function UtrQueueTab({
   waitlistCount,
   initialStatusFilter = 'all',
   focusBusId = '',
+  onBookingDeleted,
   onReload,
   onToast,
 }) {
@@ -83,6 +108,19 @@ export default function UtrQueueTab({
   const [expandedOverrides, setExpandedOverrides] = useState(() =>
     focusBusId ? { [focusBusId]: true } : {}
   ) // { [busKey]: boolean }
+
+  // Internal "Flag to Call & Verify" state (strictly admin-only, zero student notifications)
+  const [flagOverrides, setFlagOverrides] = useState({}) // { [id]: { payment_flagged, flag_note } }
+  const [flagBusyId, setFlagBusyId] = useState('')
+  const [editingNoteId, setEditingNoteId] = useState('')
+  const [noteDraft, setNoteDraft] = useState('')
+  const [savingNoteId, setSavingNoteId] = useState('')
+
+  // Safe Delete Rejected / Waitlisted booking state
+  const [deletedIds, setDeletedIds] = useState(() => new Set())
+  const [deleteTarget, setDeleteTarget] = useState(null) // { booking, bus }
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
 
   // Signed URL cache for private `payment-proofs` screenshots
   const [signedUrls, setSignedUrls] = useState({})
@@ -227,15 +265,21 @@ export default function UtrQueueTab({
     return m
   }, [routes])
 
+  const visibleBookings = useMemo(
+    () => bookings.filter((bk) => !deletedIds.has(bk.id)),
+    [bookings, deletedIds]
+  )
+
   const kpis = useMemo(() => {
     let totalBooked = 0
     let pending = 0
     let verified = 0
     let waitlisted = 0
     let rejected = 0
+    let flagged = 0
     let collected = 0
 
-    for (const bk of bookings) {
+    for (const bk of visibleBookings) {
       const st = String(bk.status || 'pending').toLowerCase()
       if (st !== 'rejected' && st !== 'cancelled' && st !== 'waitlisted') {
         totalBooked += 1
@@ -247,17 +291,21 @@ export default function UtrQueueTab({
       }
       if (st === 'waitlisted') waitlisted += 1
       if (st === 'rejected' || st === 'cancelled') rejected += 1
+      if (resolveBookingFlag(bk, flagOverrides).flagged) flagged += 1
     }
-    return { totalBooked, pending, verified, waitlisted, rejected, collected }
-  }, [bookings, busMap])
+    return { totalBooked, pending, verified, waitlisted, rejected, flagged, collected }
+  }, [visibleBookings, busMap, flagOverrides])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return bookings.filter((bk) => {
+    return visibleBookings.filter((bk) => {
       if (busFilter !== 'all' && bk.bus_id !== busFilter) return false
       const st = String(bk.status || 'pending').toLowerCase()
+      const flagState = resolveBookingFlag(bk, flagOverrides)
       if (statusFilter !== 'all') {
-        if (statusFilter === 'verified') {
+        if (statusFilter === 'flagged') {
+          if (!flagState.flagged) return false
+        } else if (statusFilter === 'verified') {
           if (st !== 'verified' && st !== 'confirmed') return false
         } else if (statusFilter === 'rejected') {
           if (st !== 'rejected' && st !== 'cancelled') return false
@@ -271,17 +319,18 @@ export default function UtrQueueTab({
         String(bk.bits_id || '').toLowerCase().includes(q) ||
         String(bk.name || '').toLowerCase().includes(q) ||
         String(bk.phone || '').toLowerCase().includes(q) ||
-        String(bk.pass_code || '').toLowerCase().includes(q)
+        String(bk.pass_code || '').toLowerCase().includes(q) ||
+        flagState.note.toLowerCase().includes(q)
       )
     })
-  }, [bookings, busFilter, statusFilter, search])
+  }, [visibleBookings, busFilter, statusFilter, search, flagOverrides])
 
   const busBookingCountsMap = useMemo(() => {
     const map = {}
-    for (const bk of bookings) {
+    for (const bk of visibleBookings) {
       const key = bk.bus_id || '__unassigned__'
       if (!map[key]) {
-        map[key] = { activeBooked: 0, pending: 0 }
+        map[key] = { activeBooked: 0, pending: 0, flagged: 0 }
       }
       const st = String(bk.status || 'pending').toLowerCase()
       if (st !== 'rejected' && st !== 'cancelled' && st !== 'waitlisted') {
@@ -290,9 +339,12 @@ export default function UtrQueueTab({
       if (st === 'pending') {
         map[key].pending += 1
       }
+      if (resolveBookingFlag(bk, flagOverrides).flagged) {
+        map[key].flagged += 1
+      }
     }
     return map
-  }, [bookings])
+  }, [visibleBookings, flagOverrides])
 
   const groupedByBus = useMemo(() => {
     const map = new Map()
@@ -307,17 +359,21 @@ export default function UtrQueueTab({
     const groups = Array.from(map.entries()).map(([key, items]) => {
       const bus = key === '__unassigned__' ? null : busMap[key] || null
       const route = bus ? routeMap[bus.route_id] || null : null
-      const counts = busBookingCountsMap[key] || { activeBooked: 0, pending: 0 }
+      const counts = busBookingCountsMap[key] || { activeBooked: 0, pending: 0, flagged: 0 }
       const liveStat = bus ? statsMap?.[bus.id] : null
       const bookedCount =
         liveStat?.booked_count !== undefined && liveStat?.booked_count !== null
           ? Number(liveStat.booked_count)
           : counts.activeBooked
       const pendingCount = counts.pending
+      const flaggedCount = counts.flagged
       const sortedItems = [...items].sort((a, b) => {
+        const aFlagged = resolveBookingFlag(a, flagOverrides).flagged ? 0 : 1
+        const bFlagged = resolveBookingFlag(b, flagOverrides).flagged ? 0 : 1
         const aPending = String(a.status || 'pending').toLowerCase() === 'pending' ? 0 : 1
         const bPending = String(b.status || 'pending').toLowerCase() === 'pending' ? 0 : 1
         if (aPending !== bPending) return aPending - bPending
+        if (aFlagged !== bFlagged) return aFlagged - bFlagged
         return String(b.created_at || '').localeCompare(String(a.created_at || ''))
       })
 
@@ -329,6 +385,7 @@ export default function UtrQueueTab({
         bookedCount,
         capacity: Number(bus?.capacity || 0),
         pendingCount,
+        flaggedCount,
       }
     })
 
@@ -351,7 +408,7 @@ export default function UtrQueueTab({
     })
 
     return groups
-  }, [filtered, busMap, routeMap, busBookingCountsMap, statsMap])
+  }, [filtered, busMap, routeMap, busBookingCountsMap, statsMap, flagOverrides])
 
   const isNarrowedFilter =
     statusFilter !== 'all' || busFilter !== 'all' || search.trim().length > 0
@@ -438,6 +495,89 @@ export default function UtrQueueTab({
     }
   }
 
+  const handleToggleFlag = async (booking) => {
+    if (flagBusyId) return
+    const current = resolveBookingFlag(booking, flagOverrides)
+    const nextFlagged = !current.flagged
+    setFlagBusyId(booking.id)
+    setFlagOverrides((prev) => ({
+      ...prev,
+      [booking.id]: { payment_flagged: nextFlagged, flag_note: current.note },
+    }))
+    if (nextFlagged) {
+      setEditingNoteId(booking.id)
+      setNoteDraft(current.note)
+    } else if (editingNoteId === booking.id) {
+      setEditingNoteId('')
+      setNoteDraft('')
+    }
+
+    try {
+      const { error } = await supabase
+        .from('shuttle_bookings')
+        .update({ payment_flagged: nextFlagged })
+        .eq('id', booking.id)
+      if (error) throw error
+      onToast(
+        nextFlagged
+          ? `Flagged ${booking.name} — call to verify (internal only)`
+          : `Unflagged ${booking.name}`
+      )
+      await onReload()
+    } catch (err) {
+      setFlagOverrides((prev) => {
+        const next = { ...prev }
+        delete next[booking.id]
+        return next
+      })
+      if (nextFlagged) {
+        setEditingNoteId((prev) => (prev === booking.id ? '' : prev))
+        setNoteDraft('')
+      }
+      onToast(err?.message || 'Could not update internal flag', 'error')
+    } finally {
+      setFlagOverrides((prev) => {
+        const next = { ...prev }
+        delete next[booking.id]
+        return next
+      })
+      setFlagBusyId('')
+    }
+  }
+
+  const handleSaveFlagNote = async (booking) => {
+    if (savingNoteId) return
+    const cleanNote = noteDraft.trim()
+    setSavingNoteId(booking.id)
+    setFlagOverrides((prev) => ({
+      ...prev,
+      [booking.id]: { payment_flagged: true, flag_note: cleanNote },
+    }))
+    try {
+      const { error } = await supabase
+        .from('shuttle_bookings')
+        .update({
+          payment_flagged: true,
+          flag_note: cleanNote || null,
+        })
+        .eq('id', booking.id)
+      if (error) throw error
+      setEditingNoteId('')
+      setNoteDraft('')
+      onToast(cleanNote ? 'Flag note saved' : 'Flag note cleared')
+      await onReload()
+    } catch (err) {
+      onToast(err?.message || 'Could not save flag note', 'error')
+    } finally {
+      setFlagOverrides((prev) => {
+        const next = { ...prev }
+        delete next[booking.id]
+        return next
+      })
+      setSavingNoteId('')
+    }
+  }
+
   const handleApprove = async (booking) => {
     setBusyId(booking.id)
     try {
@@ -447,11 +587,16 @@ export default function UtrQueueTab({
           status: 'verified',
           verified_by_name: activeVerifier.name || null,
           verified_by_avatar: activeVerifier.avatar || null,
+          payment_flagged: false,
         })
         .eq('id', booking.id)
       if (error) throw error
       if (proofModal?.booking?.id === booking.id) {
         setProofModal(null)
+      }
+      if (editingNoteId === booking.id) {
+        setEditingNoteId('')
+        setNoteDraft('')
       }
       await onReload()
       // Non-blocking email notification
@@ -553,9 +698,17 @@ export default function UtrQueueTab({
     try {
       const { error } = await supabase
         .from('shuttle_bookings')
-        .update({ status: 'rejected' })
+        .update({
+          status: 'rejected',
+          payment_flagged: false,
+        })
         .eq('id', booking.id)
       if (error) throw error
+
+      if (editingNoteId === booking.id) {
+        setEditingNoteId('')
+        setNoteDraft('')
+      }
 
       let prefix = 'Rejected'
       if (reopenBus && booking.bus_id) {
@@ -584,6 +737,43 @@ export default function UtrQueueTab({
       return
     }
     executeReject(booking, false)
+  }
+
+  const handleConfirmDeleteBooking = async () => {
+    if (!deleteTarget?.booking || deleting) return
+    const targetBooking = deleteTarget.booking
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const { error } = await supabase.rpc('delete_booking_safe', {
+        p_booking_id: targetBooking.id,
+      })
+      if (error) throw error
+
+      setDeletedIds((prev) => {
+        const next = new Set(prev)
+        next.add(targetBooking.id)
+        return next
+      })
+      onBookingDeleted?.(targetBooking.id)
+
+      if (proofModal?.booking?.id === targetBooking.id) {
+        setProofModal(null)
+      }
+      if (editingNoteId === targetBooking.id) {
+        setEditingNoteId('')
+        setNoteDraft('')
+      }
+      setDeleteTarget(null)
+      onToast(`Deleted ${targetBooking.name || 'student'}'s booking request`)
+      await onReload()
+    } catch (err) {
+      const msg = err?.message || 'Could not delete booking request'
+      setDeleteError(msg)
+      onToast(msg, 'error')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const handleReopenBus = async (bus) => {
@@ -692,25 +882,37 @@ export default function UtrQueueTab({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
-              { id: 'all', label: `All (${bookings.length})` },
+              { id: 'all', label: `All (${visibleBookings.length})` },
               { id: 'pending', label: `Pending (${kpis.pending})` },
               { id: 'verified', label: `Verified (${kpis.verified})` },
               { id: 'waitlisted', label: `Waitlisted (${kpis.waitlisted})` },
               { id: 'rejected', label: `Rejected (${kpis.rejected})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer ${
-                  statusFilter === tab.id
-                    ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
-                    : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+              { id: 'flagged', label: `Flagged (${kpis.flagged})`, isFlagTab: true },
+            ].map((tab) => {
+              const isSelected = statusFilter === tab.id
+              const tabClasses = tab.isFlagTab
+                ? isSelected
+                  ? 'bg-[#C2410C] dark:bg-[#EA580C] text-white border border-[#C2410C] dark:border-[#EA580C]'
+                  : kpis.flagged > 0
+                    ? 'bg-[#FFF1EB] dark:bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] border border-[#FDBA74] dark:border-[#EA580C]/45 hover:bg-[#FFE4D6] dark:hover:bg-[#EA580C]/25'
+                    : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] border border-transparent hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
+                : isSelected
+                  ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
+                  : 'bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#262523]'
+
+              return (
+                <button
+                  key={tab.id}
+                  id={`filter-status-${tab.id}`}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer ${tabClasses}`}
+                >
+                  {tab.isFlagTab && <Flag className="w-3 h-3 shrink-0" />}
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
           </div>
 
           {verifierOptions.length > 0 && (
@@ -747,11 +949,13 @@ export default function UtrQueueTab({
       {/* Section Heading */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <h2 className="text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
-          {statusFilter === 'pending'
-            ? 'Pending Payment Verification'
-            : statusFilter === 'waitlisted'
-              ? 'Waitlisted Bookings'
-              : 'Verification Queue by Bus'}
+          {statusFilter === 'flagged'
+            ? 'Flagged — Call to Verify'
+            : statusFilter === 'pending'
+              ? 'Pending Payment Verification'
+              : statusFilter === 'waitlisted'
+                ? 'Waitlisted Bookings'
+                : 'Verification Queue by Bus'}
         </h2>
         <div className="flex items-center gap-2.5">
           {groupedByBus.length > 1 && (
@@ -783,7 +987,7 @@ export default function UtrQueueTab({
       ) : (
         <div className="space-y-3">
           {groupedByBus.map((group) => {
-            const { bus, route, items, bookedCount, capacity, pendingCount } = group
+            const { bus, route, items, bookedCount, capacity, pendingCount, flaggedCount } = group
             const expanded = isGroupExpanded(group)
             const busTitle = bus ? formatBusLabel(bus) : 'Unassigned Bus'
             const routePill = bus ? getRoutePillMeta(route, bus.route_id) : null
@@ -851,7 +1055,13 @@ export default function UtrQueueTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+                    {flaggedCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EB] dark:bg-[#EA580C]/20 border border-[#FDBA74] dark:border-[#EA580C]/50 text-[#C2410C] dark:text-[#FB923C] font-mono-tabular text-[11px] font-bold px-2 py-0.5">
+                        <Flag className="w-3 h-3 fill-current" />
+                        <span>{flaggedCount}</span>
+                      </span>
+                    )}
                     {pendingCount > 0 ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/20 border border-[#F5C26B] dark:border-[#F59E0B]/50 text-[#B45309] dark:text-[#F59E0B] font-mono-tabular text-[11.5px] font-bold px-2.5 py-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B]" />
@@ -876,14 +1086,29 @@ export default function UtrQueueTab({
                     {items.map((bk) => {
                       const st = String(bk.status || 'pending').toLowerCase()
                       const isBusy = busyId === bk.id
+                      const isFlagBusy = flagBusyId === bk.id
                       const methodMeta = getPaymentMethodMeta(bk.payment_method)
                       const isCashBooking = methodMeta.key === 'cash'
                       const fareDisplay = formatFare(bk.fare_paid ?? bus?.fare)
                       const proofPath = bk.payment_proof_url
                       const proofSignedUrl = proofPath ? signedUrls[proofPath] : ''
+                      const { flagged: isFlagged, note: flagNote } = resolveBookingFlag(
+                        bk,
+                        flagOverrides
+                      )
+                      const isEditingNote = editingNoteId === bk.id
+                      const tenDigitPhone = getTenDigitPhone(bk.phone)
+                      const canDeleteRequest = st === 'rejected' || st === 'waitlisted'
 
                       return (
-                        <div key={bk.id} className="p-4 space-y-2.5">
+                        <div
+                          key={bk.id}
+                          className={`p-4 space-y-2.5 transition-colors ${
+                            isFlagged
+                              ? 'bg-[#FFF7F2]/85 dark:bg-[#EA580C]/[0.07]'
+                              : ''
+                          }`}
+                        >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -959,6 +1184,111 @@ export default function UtrQueueTab({
                               {st}
                             </span>
                           </div>
+
+                          {/* Internal Flagged Callout: Badge + Optional Note + 1-Tap Call & WhatsApp */}
+                          {isFlagged && (
+                            <div className="rounded-xl bg-[#FFF1EB] dark:bg-[#EA580C]/12 border border-[#FDBA74] dark:border-[#EA580C]/45 px-3 py-2.5 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#C2410C] dark:bg-[#EA580C] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-wider px-2 py-0.5">
+                                    <Flag className="w-3 h-3 fill-current" />
+                                    <span>FLAGGED · CALL TO VERIFY</span>
+                                  </span>
+
+                                  {!isEditingNote && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingNoteId(bk.id)
+                                        setNoteDraft(flagNote)
+                                      }}
+                                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#9A3412] dark:text-[#FDBA74] hover:underline cursor-pointer"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                      <span>{flagNote ? 'Edit note' : '+ Add note'}</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                {/* 1-tap Call & WhatsApp buttons directly on flagged row */}
+                                {bk.phone && (
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <a
+                                      href={`tel:${bk.phone}`}
+                                      className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#171716] hover:bg-[#FAF9F5] dark:hover:bg-[#22211F] border border-[#FDBA74] dark:border-[#EA580C]/50 text-[#9A3412] dark:text-[#FDBA74] font-semibold text-[11.5px] px-2.5 py-1 transition"
+                                    >
+                                      <Phone className="w-3 h-3" />
+                                      <span>Call</span>
+                                    </a>
+                                    {tenDigitPhone.length === 10 && (
+                                      <a
+                                        href={`https://wa.me/91${tenDigitPhone}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-semibold text-[11.5px] px-2.5 py-1 transition"
+                                      >
+                                        <MessageCircle className="w-3 h-3" />
+                                        <span>WhatsApp</span>
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {flagNote && !isEditingNote && (
+                                <p className="text-[12.5px] text-[#7C2D12] dark:text-[#FED7AA] leading-snug">
+                                  <span className="font-semibold">Note:</span> {flagNote}
+                                </p>
+                              )}
+
+                              {isEditingNote && (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault()
+                                    handleSaveFlagNote(bk)
+                                  }}
+                                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 pt-0.5"
+                                >
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={noteDraft}
+                                    onChange={(e) => setNoteDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape') {
+                                        setEditingNoteId('')
+                                        setNoteDraft('')
+                                      }
+                                    }}
+                                    placeholder="Optional internal note (e.g. Not credited in UPI yet)"
+                                    className="flex-1 rounded-lg border border-[#FDBA74] dark:border-[#EA580C]/50 bg-white dark:bg-[#171716] px-2.5 py-1.5 text-[12.5px] text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#9A7B69] dark:placeholder:text-[#9C9990] focus:outline-none focus:border-[#C2410C] dark:focus:border-[#FB923C]"
+                                  />
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="submit"
+                                      disabled={savingNoteId === bk.id}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-[#C2410C] dark:bg-[#EA580C] hover:bg-[#9A3412] dark:hover:bg-[#DC2626] disabled:opacity-50 text-white font-semibold text-[12px] px-3 py-1.5 transition cursor-pointer"
+                                    >
+                                      {savingNoteId === bk.id && (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      )}
+                                      <span>Save Note</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingNoteId('')
+                                        setNoteDraft('')
+                                      }}
+                                      className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-[#7C2D12] dark:text-[#FDBA74] hover:bg-[#FFE4D6] dark:hover:bg-[#EA580C]/20 transition cursor-pointer"
+                                    >
+                                      Done
+                                    </button>
+                                  </div>
+                                </form>
+                              )}
+                            </div>
+                          )}
 
                           {/* Drop Stop, Contact & Verified-By line */}
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6860] dark:text-[#9C9990] pt-1 border-t border-[#F3F1EA] dark:border-[#232220]">
@@ -1042,6 +1372,35 @@ export default function UtrQueueTab({
                               </button>
                             )}
 
+                            {(st === 'pending' || isFlagged) && (
+                              <button
+                                id={`btn-flag-${bk.id}`}
+                                type="button"
+                                disabled={isBusy || isFlagBusy}
+                                onClick={() => handleToggleFlag(bk)}
+                                aria-pressed={isFlagged}
+                                className={`inline-flex items-center gap-1.5 rounded-full border font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer disabled:opacity-50 ${
+                                  isFlagged
+                                    ? 'bg-[#FFF1EB] dark:bg-[#EA580C]/20 border-[#EA580C] dark:border-[#FB923C]/70 text-[#C2410C] dark:text-[#FB923C] hover:bg-[#FFE4D6] dark:hover:bg-[#EA580C]/30'
+                                    : 'bg-white dark:bg-[#1E1E1C] border-[#DFDDD4] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#B8B5AC] hover:border-[#EA580C] dark:hover:border-[#FB923C] hover:text-[#C2410C] dark:hover:text-[#FB923C]'
+                                }`}
+                                title={
+                                  isFlagged
+                                    ? 'Click to clear internal flag'
+                                    : 'Flag internally to call & verify (student is NOT notified)'
+                                }
+                              >
+                                {isFlagBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Flag
+                                    className={`w-3.5 h-3.5 ${isFlagged ? 'fill-current' : ''}`}
+                                  />
+                                )}
+                                <span>{isFlagged ? 'Flagged' : 'Flag'}</span>
+                              </button>
+                            )}
+
                             {st !== 'waitlisted' && (
                               <button
                                 type="button"
@@ -1063,6 +1422,22 @@ export default function UtrQueueTab({
                               >
                                 <X className="w-3.5 h-3.5" />
                                 <span>Reject</span>
+                              </button>
+                            )}
+
+                            {canDeleteRequest && (
+                              <button
+                                id={`btn-delete-booking-${bk.id}`}
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setDeleteError('')
+                                  setDeleteTarget({ booking: bk, bus })
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C2C2] dark:border-[#C93B3B]/45 bg-[#FDECEC]/65 dark:bg-[#C93B3B]/10 hover:bg-[#FDECEC] dark:hover:bg-[#C93B3B]/20 disabled:opacity-50 text-[#B91C1C] dark:text-[#FCA5A5] font-semibold text-[12.5px] px-3.5 py-1.5 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
                               </button>
                             )}
 
@@ -1173,43 +1548,75 @@ export default function UtrQueueTab({
               </button>
 
               <div className="flex flex-wrap items-center gap-2">
-                {String(proofModal.booking.status || '').toLowerCase() !== 'rejected' && (
-                  <button
-                    type="button"
-                    disabled={busyId === proofModal.booking.id}
-                    onClick={() => handleRejectClick(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                    <span>Reject</span>
-                  </button>
-                )}
-                {String(proofModal.booking.status || '').toLowerCase() !== 'waitlisted' && (
-                  <button
-                    type="button"
-                    disabled={busyId === proofModal.booking.id}
-                    onClick={() => handleWaitlist(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 disabled:opacity-50 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
-                  >
-                    <Clock className="w-4 h-4" />
-                    <span>Waitlist</span>
-                  </button>
-                )}
-                {String(proofModal.booking.status || '').toLowerCase() !== 'verified' && (
-                  <button
-                    type="button"
-                    disabled={busyId === proofModal.booking.id}
-                    onClick={() => handleApprove(proofModal.booking)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-2 transition cursor-pointer"
-                  >
-                    {busyId === proofModal.booking.id ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    <span>Approve</span>
-                  </button>
-                )}
+                {(() => {
+                  const liveProofBk =
+                    visibleBookings.find((b) => b.id === proofModal.booking.id) ||
+                    proofModal.booking
+                  const proofStatus = String(liveProofBk.status || 'pending').toLowerCase()
+                  const proofFlagged = resolveBookingFlag(liveProofBk, flagOverrides).flagged
+                  return (
+                    <>
+                      {proofStatus !== 'rejected' && (
+                        <button
+                          type="button"
+                          disabled={busyId === liveProofBk.id}
+                          onClick={() => handleRejectClick(liveProofBk)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] hover:bg-[#A92F2F] disabled:opacity-50 text-white font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Reject</span>
+                        </button>
+                      )}
+                      {proofStatus !== 'waitlisted' && (
+                        <button
+                          type="button"
+                          disabled={busyId === liveProofBk.id}
+                          onClick={() => handleWaitlist(liveProofBk)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 hover:bg-[#FDE6C4] dark:hover:bg-[#F59E0B]/25 border border-[#D97706] dark:border-[#F59E0B]/60 disabled:opacity-50 text-[#B45309] dark:text-[#F59E0B] font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer"
+                        >
+                          <Clock className="w-4 h-4" />
+                          <span>Waitlist</span>
+                        </button>
+                      )}
+                      {(proofStatus === 'pending' || proofFlagged) && (
+                        <button
+                          type="button"
+                          disabled={busyId === liveProofBk.id || flagBusyId === liveProofBk.id}
+                          onClick={() => {
+                            const wasFlagged = proofFlagged
+                            handleToggleFlag(liveProofBk)
+                            if (!wasFlagged) {
+                              setProofModal(null)
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-full border font-semibold text-[12.5px] px-3.5 py-2 transition cursor-pointer disabled:opacity-50 ${
+                            proofFlagged
+                              ? 'bg-[#FFF1EB] dark:bg-[#EA580C]/20 border-[#EA580C] dark:border-[#FB923C]/70 text-[#C2410C] dark:text-[#FB923C]'
+                              : 'bg-white dark:bg-[#1E1E1C] border-[#DFDDD4] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#B8B5AC] hover:border-[#EA580C] dark:hover:border-[#FB923C] hover:text-[#C2410C] dark:hover:text-[#FB923C]'
+                          }`}
+                        >
+                          <Flag className={`w-3.5 h-3.5 ${proofFlagged ? 'fill-current' : ''}`} />
+                          <span>{proofFlagged ? 'Flagged' : 'Flag'}</span>
+                        </button>
+                      )}
+                      {proofStatus !== 'verified' && (
+                        <button
+                          type="button"
+                          disabled={busyId === liveProofBk.id}
+                          onClick={() => handleApprove(liveProofBk)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[12.5px] px-4 py-2 transition cursor-pointer"
+                        >
+                          {busyId === liveProofBk.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Check className="w-4 h-4" />
+                          )}
+                          <span>Approve</span>
+                        </button>
+                      )}
+                    </>
+                  )
+                })()}
               </div>
             </div>
           </div>
@@ -1263,6 +1670,80 @@ export default function UtrQueueTab({
                 className="w-full text-[13px] font-medium text-[#6B6860] dark:text-[#9C9990] py-1.5 cursor-pointer"
               >
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Delete Rejected / Waitlisted Booking Confirmation Dialog */}
+      {deleteTarget?.booking && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-4"
+          onClick={() => {
+            if (!deleting) setDeleteTarget(null)
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-booking-dialog-title"
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 text-[#C93B3B] dark:text-[#FCA5A5] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3
+                  id="delete-booking-dialog-title"
+                  className="text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug"
+                >
+                  Permanently delete {deleteTarget.booking.name || 'this student'}&apos;s booking
+                  request?
+                </h3>
+                <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-1">
+                  {deleteTarget.booking.bits_id || '—'} ·{' '}
+                  {String(deleteTarget.booking.status || '').toUpperCase()}
+                  {deleteTarget.bus ? ` · ${formatBusLabel(deleteTarget.bus)}` : ''}
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/45 px-3.5 py-2.5 text-[12.5px] font-medium text-[#B91C1C] dark:text-[#FCA5A5] leading-relaxed">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C] hover:bg-[#ECEAE3] dark:hover:bg-[#262523] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13px] px-4 py-2 transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                id="confirm-delete-booking-btn"
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDeleteBooking}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C93B3B] hover:bg-[#A92F2F] text-white font-semibold text-[13px] px-4 py-2 transition cursor-pointer disabled:opacity-60"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Request</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
