@@ -27,3 +27,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Playwright CLI & local AI skills cache
+.playwright-cli/
+.playwright/
+.agents/
+skills-lock.json

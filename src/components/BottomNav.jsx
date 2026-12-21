@@ -29,10 +29,10 @@ export default function BottomNav() {
   }
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-[356px] pointer-events-none">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-[356px] pointer-events-none">
       <nav
         aria-label="Primary navigation"
-        className="pointer-events-auto grid grid-cols-3 gap-1 rounded-full bg-white/88 dark:bg-[#171716]/90 backdrop-blur-xl border border-[#E4E2DA] dark:border-[#2A2926] p-1.5 shadow-[0_10px_30px_rgba(20,20,19,0.12)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+        className="pointer-events-auto grid grid-cols-3 gap-1 rounded-full bg-white/90 dark:bg-[#171716]/92 backdrop-blur-xl border border-[#E4E2DA] dark:border-[#2A2926] p-1.5 shadow-[0_10px_30px_rgba(20,20,19,0.12)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
@@ -48,13 +48,13 @@ export default function BottomNav() {
               type="button"
               onClick={() => handleSelect(item)}
               aria-current={active ? 'page' : undefined}
-              className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 px-2.5 text-[12px] font-semibold transition cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 px-2.5 text-[12px] font-semibold whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer ${
                 active
                   ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
-                  : 'text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                  : 'text-[#5C5A52] dark:text-[#A39F96] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="truncate">{item.label}</span>
             </button>
           )

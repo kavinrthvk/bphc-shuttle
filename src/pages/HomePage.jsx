@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
   Bus,
   Calendar,
+  Check,
   Plane,
   RefreshCw,
   Shield,
@@ -41,6 +42,9 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [errorKey, setErrorKey] = useState(0)
+  const [toast, setToast] = useState(null) // { id, message }
+  const toastTimerRef = useRef(null)
 
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
@@ -50,54 +54,75 @@ export default function HomePage() {
   const [groupRequestOpen, setGroupRequestOpen] = useState(false)
   const [mediaLightbox, setMediaLightbox] = useState(null) // { photos, videoUrl, initialTab, title, subtitle }
 
-  const fetchData = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true)
-    else setRefreshing(true)
-    setError('')
+  const showToast = useCallback((message) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    setToast({ id: Date.now(), message })
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null)
+    }, 2400)
+  }, [])
 
-    try {
-      const [routesRes, busesRes, statsRes, configRes] = await Promise.all([
-        supabase
-          .from('shuttle_routes')
-          .select('*')
-          .eq('is_active', true)
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('shuttle_buses')
-          .select('*')
-          .in('status', ['open', 'confirmed', 'full'])
-          .order('travel_date', { ascending: true })
-          .order('departure_time', { ascending: true })
-          .order('bus_number', { ascending: true }),
-        supabase.rpc('get_live_bus_stats'),
-        supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
-      ])
-
-      if (routesRes.error) throw routesRes.error
-      if (busesRes.error) throw busesRes.error
-
-      const nextRoutes = routesRes.data || []
-      const nextBuses = busesRes.data || []
-      const nextStats = {}
-      if (!statsRes.error && Array.isArray(statsRes.data)) {
-        for (const row of statsRes.data) {
-          nextStats[row.bus_id] = row
-        }
-      }
-
-      setRoutes(nextRoutes)
-      setBuses(nextBuses)
-      setStatsMap(nextStats)
-      if (!configRes.error && configRes.data) {
-        setConfig(configRes.data)
-      }
-    } catch (err) {
-      setError(err?.message || 'Could not load shuttles. Please refresh.')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
   }, [])
+
+  const fetchData = useCallback(
+    async ({ silent = false, notify = false } = {}) => {
+      if (!silent) setLoading(true)
+      else setRefreshing(true)
+      setError('')
+
+      try {
+        const [routesRes, busesRes, statsRes, configRes] = await Promise.all([
+          supabase
+            .from('shuttle_routes')
+            .select('*')
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true }),
+          supabase
+            .from('shuttle_buses')
+            .select('*')
+            .in('status', ['open', 'confirmed', 'full'])
+            .order('travel_date', { ascending: true })
+            .order('departure_time', { ascending: true })
+            .order('bus_number', { ascending: true }),
+          supabase.rpc('get_live_bus_stats'),
+          supabase.from('shuttle_config').select('*').eq('id', 1).maybeSingle(),
+        ])
+
+        if (routesRes.error) throw routesRes.error
+        if (busesRes.error) throw busesRes.error
+
+        const nextRoutes = routesRes.data || []
+        const nextBuses = busesRes.data || []
+        const nextStats = {}
+        if (!statsRes.error && Array.isArray(statsRes.data)) {
+          for (const row of statsRes.data) {
+            nextStats[row.bus_id] = row
+          }
+        }
+
+        setRoutes(nextRoutes)
+        setBuses(nextBuses)
+        setStatsMap(nextStats)
+        if (!configRes.error && configRes.data) {
+          setConfig(configRes.data)
+        }
+        if (notify) {
+          showToast('Live seat counts updated')
+        }
+      } catch (err) {
+        setError(err?.message || 'Could not load shuttles. Please refresh.')
+        setErrorKey((prev) => prev + 1)
+      } finally {
+        setLoading(false)
+        setRefreshing(false)
+      }
+    },
+    [showToast]
+  )
 
   useEffect(() => {
     fetchData()
@@ -266,7 +291,14 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
+    <div className="min-h-svh overflow-x-clip bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#141413] dark:focus:bg-[#F4F2EC] focus:text-white dark:focus:text-[#141413] focus:px-3.5 focus:py-2 focus:text-[13px] focus:font-semibold focus:shadow-lg"
+      >
+        Skip to shuttles
+      </a>
+
       <SplashIntro
         splashMode={config?.splash_mode}
         totalBooked={totalBooked}
@@ -274,10 +306,18 @@ export default function HomePage() {
       />
       <TopBar totalBooked={totalBooked} showTotalBooked={showTotalBooked} />
 
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-32">
+      <main
+        id="main-content"
+        className="flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
+      >
+        <h1 className="sr-only">
+          BPHC Shuttle — BITS Pilani Hyderabad Campus Winter Break Shuttles
+        </h1>
+
         {/* Route Switcher Tabs (RGIA Airport · Secunderabad Jn) */}
         {orderedRoutes.length > 1 && (
-          <nav
+          <div
+            role="tablist"
             aria-label="Shuttle routes"
             className="bg-[#ECEAE3] dark:bg-[#171716] dark:border dark:border-[#2A2926] p-1 rounded-full flex items-center gap-1"
           >
@@ -290,25 +330,27 @@ export default function HomePage() {
                   key={route.id}
                   id={`route-tab-${route.id}`}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setSelectedRouteId(route.id)}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-[13px] sm:text-[13.5px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                  className={`flex-auto sm:flex-1 min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full py-2.5 px-2 sm:px-3 text-[12px] sm:text-[13.5px] font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-1 cursor-pointer ${
                     active
                       ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-[0_1px_3px_rgba(20,20,19,0.2)]'
-                      : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                      : 'text-[#5C5A52] dark:text-[#A39F96] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                   }`}
                 >
                   {displayRoute.isStations ? (
-                    <TrainFront className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                    <TrainFront className="w-3.5 h-3.5 shrink-0 opacity-85" aria-hidden="true" />
                   ) : (
-                    <Plane className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                    <Plane className="w-3.5 h-3.5 shrink-0 opacity-85" aria-hidden="true" />
                   )}
-                  <span>{displayRoute.name}</span>
+                  <span className="truncate">{displayRoute.name}</span>
                   {count > 0 && (
                     <span
-                      className={`font-mono-tabular text-[11px] font-semibold ${
+                      className={`font-mono-tabular text-[10.5px] sm:text-[11px] font-semibold shrink-0 ${
                         active
-                          ? 'text-white/70 dark:text-[#141413]/65'
-                          : 'text-[#8A877E] dark:text-[#7E7B73]'
+                          ? 'text-white/80 dark:text-[#141413]/75'
+                          : 'text-[#5C5A52] dark:text-[#A39F96]'
                       }`}
                     >
                       ({count})
@@ -317,13 +359,13 @@ export default function HomePage() {
                 </button>
               )
             })}
-          </nav>
+          </div>
         )}
 
         {/* Active Route Subtitle + Live Refresh */}
         <div className="mt-3 flex items-center justify-between gap-2 px-0.5">
           <div className="min-w-0">
-            <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
+            <p className="text-[12.5px] text-[#5C5A52] dark:text-[#A39F96] truncate">
               <span className="font-mono-tabular font-bold text-[#141413] dark:text-[#F4F2EC]">
                 BITS Main Gate → {activeRoute.name}
               </span>
@@ -333,13 +375,16 @@ export default function HomePage() {
 
           <button
             type="button"
-            onClick={() => fetchData({ silent: true })}
+            onClick={() => fetchData({ silent: true, notify: true })}
             disabled={refreshing}
-            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B6860] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer shrink-0"
-            aria-label="Refresh live seats"
+            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 -mr-1.5 text-[11.5px] font-medium text-[#5C5A52] dark:text-[#A39F96] hover:text-[#141413] dark:hover:text-[#F4F2EC] whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer disabled:opacity-60"
+            aria-label="Refresh live seat availability"
           >
-            <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Live</span>
+            <RefreshCw
+              className={`w-3 h-3 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{refreshing ? 'Updating…' : 'Live'}</span>
           </button>
         </div>
 
@@ -360,18 +405,21 @@ export default function HomePage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedDate(isoDate)}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] whitespace-nowrap transition-[background-color,border-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981] cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-[#171716] border-[1.5px] border-[#0F6E4A] dark:border-[#10B981] text-[#141413] dark:text-[#F4F2EC] font-bold shadow-[0_1px_2px_rgba(15,110,74,0.08)]'
-                    : 'bg-[#FAF9F5] dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] font-medium hover:border-[#CBC8BC] dark:hover:border-[#3D3C38] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                    : 'bg-[#FAF9F5] dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#A39F96] font-medium hover:border-[#CBC8BC] dark:hover:border-[#3D3C38] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                 }`}
               >
                 {active && (
-                  <span className="w-2 h-2 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                  <span
+                    aria-hidden="true"
+                    className="w-2 h-2 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] shrink-0"
+                  />
                 )}
                 <span>{formatDateWithDay(isoDate)}</span>
                 {slotCount > 0 && (
-                  <span className="font-mono-tabular text-[11px] font-semibold text-[#78756C] dark:text-[#9C9990]">
+                  <span className="font-mono-tabular text-[11px] font-semibold text-[#5C5A52] dark:text-[#A39F96]">
                     ({slotCount})
                   </span>
                 )}
@@ -382,12 +430,17 @@ export default function HomePage() {
 
         {/* Error banner */}
         {error && (
-          <div className="mt-4 rounded-2xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 p-4 text-[13.5px] text-[#B91C1C] dark:text-[#FCA5A5] flex items-center justify-between gap-3">
+          <div
+            key={errorKey}
+            role="alert"
+            aria-live="polite"
+            className="error-shake mt-4 rounded-2xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 p-4 text-[13.5px] text-[#B91C1C] dark:text-[#FCA5A5] flex items-center justify-between gap-3"
+          >
             <span>{error}</span>
             <button
               type="button"
               onClick={() => fetchData()}
-              className="shrink-0 font-semibold underline cursor-pointer"
+              className="shrink-0 whitespace-nowrap font-semibold underline rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C] dark:focus-visible:ring-[#FCA5A5] cursor-pointer"
             >
               Retry
             </button>
@@ -398,27 +451,46 @@ export default function HomePage() {
         <section
           className="mt-4 space-y-4"
           aria-label={`Available ${activeRoute.name} shuttles`}
+          aria-busy={loading}
         >
           {loading ? (
-            [1, 2].map((n) => (
-              <div
-                key={n}
-                className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-5 space-y-4 animate-pulse"
-              >
-                <div className="flex justify-between items-center">
-                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3] dark:bg-[#262523]" />
-                  <div className="h-5 w-16 rounded-full bg-[#F6F5F0] dark:bg-[#22211F]" />
-                  <div className="h-6 w-24 rounded-md bg-[#ECEAE3] dark:bg-[#262523]" />
+            <>
+              <span className="sr-only">Loading available shuttles…</span>
+              {[1, 2].map((n) => (
+                <div
+                  key={n}
+                  aria-hidden="true"
+                  className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_1px_3px_rgba(20,20,19,0.04)] overflow-hidden"
+                >
+                  <div className="p-4 sm:p-5 pb-3.5 space-y-3.5">
+                    <div className="flex justify-between items-center gap-3">
+                      <div className="h-6 w-24 rounded-md skeleton-shimmer" />
+                      <div className="h-5 w-16 rounded-full skeleton-shimmer" />
+                      <div className="h-6 w-24 rounded-md skeleton-shimmer" />
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <div className="h-4 w-48 rounded skeleton-shimmer" />
+                      <div className="h-5 w-20 rounded-md skeleton-shimmer" />
+                    </div>
+                    <div className="h-[168px] sm:h-[188px] w-full rounded-2xl skeleton-shimmer" />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-3.5 w-20 rounded-full skeleton-shimmer" />
+                      <div className="h-5 w-24 rounded-full skeleton-shimmer" />
+                    </div>
+                  </div>
+                  <div className="ticket-divider">
+                    <div className="ticket-divider-line" />
+                  </div>
+                  <div className="px-4 sm:px-5 pt-2.5 pb-4 flex justify-between items-center">
+                    <div className="space-y-1.5">
+                      <div className="h-6 w-16 rounded skeleton-shimmer" />
+                      <div className="h-3 w-12 rounded skeleton-shimmer" />
+                    </div>
+                    <div className="h-11 w-32 rounded-xl skeleton-shimmer" />
+                  </div>
                 </div>
-                <div className="h-4 w-56 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
-                <div className="h-[168px] w-full rounded-2xl bg-[#F0EEE7] dark:bg-[#22211F]" />
-                <div className="h-3 w-full rounded-full bg-[#F0EEE7] dark:bg-[#22211F]" />
-                <div className="pt-3 border-t border-dashed border-[#E4E2DA] dark:border-[#2A2926] flex justify-between items-center">
-                  <div className="h-7 w-16 rounded bg-[#ECEAE3] dark:bg-[#262523]" />
-                  <div className="h-10 w-32 rounded-xl bg-[#ECEAE3] dark:bg-[#262523]" />
-                </div>
-              </div>
-            ))
+              ))}
+            </>
           ) : visibleBuses.length > 0 ? (
             visibleBuses.map((bus) => (
               <BusCard
@@ -433,17 +505,17 @@ export default function HomePage() {
             ))
           ) : (
             <div className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] p-7 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#6B6860] dark:text-[#9C9990] mx-auto flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#A39F96] mx-auto flex items-center justify-center">
                 {buses.length === 0 ? (
-                  <Bus className="w-6 h-6" />
+                  <Bus className="w-6 h-6" aria-hidden="true" />
                 ) : (
-                  <Calendar className="w-6 h-6" />
+                  <Calendar className="w-6 h-6" aria-hidden="true" />
                 )}
               </div>
-              <h2 className="mt-3.5 text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+              <h2 className="mt-3.5 text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC] [text-wrap:pretty]">
                 No {activeRoute.name} shuttles scheduled for {formatDateShort(activeDate)}
               </h2>
-              <p className="mt-1.5 text-[13.5px] text-[#6B6860] dark:text-[#9C9990] max-w-sm mx-auto leading-relaxed">
+              <p className="mt-1.5 text-[13.5px] text-[#5C5A52] dark:text-[#A39F96] max-w-sm mx-auto leading-relaxed [text-wrap:pretty]">
                 {buses.length === 0
                   ? 'Winter Break shuttle slots will appear here as soon as organizers publish them.'
                   : 'Try picking another departure date or switching to the other route tab above.'}
@@ -452,9 +524,12 @@ export default function HomePage() {
               {isAdmin && (
                 <Link
                   to="/admin"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] text-[13px] font-semibold px-4 py-2.5 transition"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] text-[13px] font-semibold whitespace-nowrap px-4 py-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2"
                 >
-                  <Shield className="w-3.5 h-3.5 text-[#34D399] dark:text-[#0F6E4A]" />
+                  <Shield
+                    className="w-3.5 h-3.5 text-[#34D399] dark:text-[#0F6E4A] shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>Open Admin Portal to Add Buses</span>
                 </Link>
               )}
@@ -470,17 +545,20 @@ export default function HomePage() {
           <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="inline-flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]" />
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]"
+                />
                 <span className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#0F6E4A] dark:text-[#10B981]">
                   GROUP CHARTER
                 </span>
               </div>
 
-              <h2 className="text-[18px] sm:text-[19px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-snug">
+              <h2 className="text-[18px] sm:text-[19px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-snug [text-wrap:pretty]">
                 Travelling in a group of {minGroupSize}+?
               </h2>
 
-              <p className="text-[13px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
+              <p className="text-[13px] text-[#5C5A52] dark:text-[#A39F96] leading-relaxed [text-wrap:pretty]">
                 Request a dedicated AC shuttle to RGIA Airport or Secunderabad Jn for your exact departure time.
               </p>
             </div>
@@ -489,11 +567,14 @@ export default function HomePage() {
               id="btn-request-group-bus"
               type="button"
               onClick={handleGroupRequestClick}
-              className="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] px-4 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition cursor-pointer"
+              className="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] whitespace-nowrap px-4 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#171716] cursor-pointer"
             >
-              <Users className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A]" />
+              <Users
+                className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0"
+                aria-hidden="true"
+              />
               <span>Request Group Bus</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </section>
@@ -502,11 +583,11 @@ export default function HomePage() {
         <footer className="mt-8 pt-5 border-t border-[#E4E2DA] dark:border-[#2A2926]">
           <nav
             aria-label="Legal and contact links"
-            className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1.5 text-[12px] text-[#78756C] dark:text-[#9C9990]"
+            className="flex items-center justify-center flex-wrap gap-x-2.5 gap-y-1.5 text-[12px] text-[#5C5A52] dark:text-[#A39F96]"
           >
             <Link
               to="/terms"
-              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+              className="whitespace-nowrap rounded px-1 py-0.5 hover:text-[#141413] dark:hover:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
             >
               Terms
             </Link>
@@ -515,7 +596,7 @@ export default function HomePage() {
             </span>
             <Link
               to="/refund-policy"
-              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+              className="whitespace-nowrap rounded px-1 py-0.5 hover:text-[#141413] dark:hover:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
             >
               Refund Policy
             </Link>
@@ -524,7 +605,7 @@ export default function HomePage() {
             </span>
             <Link
               to="/privacy"
-              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+              className="whitespace-nowrap rounded px-1 py-0.5 hover:text-[#141413] dark:hover:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
             >
               Privacy
             </Link>
@@ -533,13 +614,31 @@ export default function HomePage() {
             </span>
             <Link
               to="/contact"
-              className="hover:text-[#141413] dark:hover:text-[#F4F2EC] transition"
+              className="whitespace-nowrap rounded px-1 py-0.5 hover:text-[#141413] dark:hover:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
             >
               Contact
             </Link>
           </nav>
         </footer>
       </main>
+
+      {/* Live Status Toast */}
+      {toast && (
+        <div
+          key={toast.id}
+          role="status"
+          aria-live="polite"
+          className="toast-enter fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] px-3.5 py-2 text-[12.5px] font-semibold whitespace-nowrap shadow-[0_8px_24px_rgba(20,20,19,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
+            <Check
+              className="w-3.5 h-3.5 text-[#34D399] dark:text-[#0F6E4A] shrink-0"
+              aria-hidden="true"
+            />
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       {bookingTarget && (

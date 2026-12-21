@@ -16,9 +16,13 @@ export default function ThemeToggle({ variant = 'surface', className = '' }) {
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={`inline-flex items-center justify-center active:scale-[0.96] transition cursor-pointer ${styles} ${className}`}
+      className={`inline-flex items-center justify-center shrink-0 active:scale-[0.96] transition-[background-color,color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F5F0] dark:focus-visible:ring-offset-[#0E0E0D] cursor-pointer ${styles} ${className}`}
     >
-      {isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4" />}
+      {isDark ? (
+        <Sun className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
+      ) : (
+        <Moon className="w-4 h-4" aria-hidden="true" />
+      )}
     </button>
   )
 }

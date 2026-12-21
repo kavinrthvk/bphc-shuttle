@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
@@ -7,7 +7,6 @@ import {
   Banknote,
   Camera,
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Headset,
@@ -76,7 +75,12 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const fileInputRef = useRef(null)
   const undertakingCheckboxRef = useRef(null)
   const modalBodyRef = useRef(null)
+  const nameInputRef = useRef(null)
+  const bitsIdInputRef = useRef(null)
+  const phoneInputRef = useRef(null)
+  const dropStopRef = useRef(null)
   const compressionRunRef = useRef(0)
+  const copyToastTimerRef = useRef(null)
 
   const normalizedRoute = useMemo(
     () => normalizeRouteDisplay(route, bus?.route_id),
@@ -119,16 +123,46 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const [uploadStageLabel, setUploadStageLabel] = useState('')
   const [optionalNote, setOptionalNote] = useState('')
   const [copiedField, setCopiedField] = useState('') // '' | 'upi' | 'account' | 'ifsc'
+  const [copyToast, setCopyToast] = useState(null) // { id, message }
   const [qrImgFailed, setQrImgFailed] = useState(false)
   const [error, setError] = useState('')
+  const [errorShakeKey, setErrorShakeKey] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [mediaPreviewOpen, setMediaPreviewOpen] = useState(false)
+
+  const triggerError = useCallback((message) => {
+    setError(message)
+    setErrorShakeKey((prev) => prev + 1)
+  }, [])
+
+  const handleGoToPass = useCallback(() => {
+    onClose()
+    navigate('/pass', { state: { justBooked: true } })
+  }, [onClose, navigate])
 
   useEffect(() => {
     return () => {
       if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl)
     }
   }, [proofPreviewUrl])
+
+  useEffect(() => {
+    return () => {
+      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current)
+    }
+  }, [])
+
+  // Close on Escape key when not submitting and lightbox isn't open
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting && !mediaPreviewOpen) {
+        if (step === 3) handleGoToPass()
+        else onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [submitting, mediaPreviewOpen, step, handleGoToPass, onClose])
 
   if (!bus) return null
 
@@ -142,6 +176,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const isCash = activePaymentMethod === 'cash'
   const isNetBanking = activePaymentMethod === 'netbanking'
   const requiresScreenshot = !isCash
+  const paymentMethodHeading = isCash
+    ? 'Cash'
+    : isNetBanking
+      ? 'Net Banking'
+      : 'UPI'
 
   const upiId = config?.upi_id?.trim() || 'bphcshuttle@upi'
   const bankAccountName = config?.bank_account_name?.trim() || ''
@@ -173,38 +212,61 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     note: `BPHC Shuttle ${bus.travel_date} ${bitsId.trim().toUpperCase()}`,
   })
 
+  const focusUndertaking = () => {
+    undertakingCheckboxRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+    undertakingCheckboxRef.current?.focus()
+  }
+
   const validateStep1 = () => {
-    if (!name.trim()) return 'Please enter your full name.'
+    if (!name.trim()) {
+      return { message: 'Please enter your full name.', ref: nameInputRef }
+    }
     const cleanBitsId = bitsId.trim().toUpperCase()
     if (cleanBitsId.length < 8) {
-      return 'Please enter a valid BITS ID (e.g. 2024A7PS0123H).'
+      return {
+        message: 'Please enter a valid BITS ID (e.g. 2024A7PS0123H).',
+        ref: bitsIdInputRef,
+      }
     }
     const digits = phone.replace(/\D/g, '')
     if (digits.length !== 10) {
-      return 'Please enter a valid 10-digit WhatsApp number.'
+      return {
+        message: 'Please enter a valid 10-digit WhatsApp number.',
+        ref: phoneInputRef,
+      }
     }
-    if (!dropStop) return 'Please choose a drop stop.'
-    return ''
+    if (!dropStop) {
+      return { message: 'Please choose a drop stop.', ref: dropStopRef }
+    }
+    return null
   }
 
   const handleNextStep = (e) => {
     e.preventDefault()
-    const err = validateStep1()
-    if (err) {
-      setError(err)
+    const issue = validateStep1()
+    if (issue) {
+      triggerError(issue.message)
+      issue.ref?.current?.focus()
       return
     }
     setError('')
     setStep(2)
+    modalBodyRef.current?.scrollTo({ top: 0 })
   }
 
-  const handleCopyText = async (field, value) => {
+  const handleCopyText = async (field, value, label) => {
     if (!undertakingAgreed || !value) return
     const ok = await copyToClipboard(value)
     if (ok) {
       setCopiedField(field)
-      setTimeout(() => {
+      setCopyToast({ id: Date.now(), message: `${label} copied` })
+      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current)
+      copyToastTimerRef.current = setTimeout(() => {
         setCopiedField((prev) => (prev === field ? '' : prev))
+        setCopyToast(null)
       }, 2000)
     }
   }
@@ -215,7 +277,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
     const validationError = validatePaymentProofFile(file)
     if (validationError) {
-      setError(validationError)
+      triggerError(validationError)
       e.target.value = ''
       return
     }
@@ -242,7 +304,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       })
     } catch (err) {
       if (compressionRunRef.current !== runId) return
-      setError(
+      triggerError(
         err?.message || 'Could not process this screenshot. Please choose a valid image file.'
       )
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -266,15 +328,15 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
   const handleSubmitBooking = async (e) => {
     e.preventDefault()
     if (!undertakingAgreed) {
-      setError('Please read and agree to the booking terms above to continue.')
-      undertakingCheckboxRef.current?.focus()
+      triggerError('Please read and agree to the booking terms above to continue.')
+      focusUndertaking()
       return
     }
     if (requiresScreenshot && compressing) {
       return
     }
     if (requiresScreenshot && !proofFile) {
-      setError(
+      triggerError(
         isNetBanking
           ? 'Please upload your Net Banking confirmation screenshot to confirm your seat.'
           : 'Please upload your UPI payment screenshot to confirm your seat.'
@@ -284,7 +346,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
     setError('')
     setSubmitting(true)
-    setUploadStageLabel(isCash ? 'Confirming cash request...' : 'Uploading screenshot...')
+    setUploadStageLabel(isCash ? 'Confirming cash request…' : 'Uploading screenshot…')
     setUploadProgress(isCash ? 40 : 22)
 
     const progressTimer = setInterval(() => {
@@ -298,10 +360,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           alreadyCompressed: Boolean(proofMeta),
           onStage: (stage) => {
             if (stage === 'compressing') {
-              setUploadStageLabel('Optimizing screenshot...')
+              setUploadStageLabel('Optimizing screenshot…')
               setUploadProgress(15)
             } else if (stage === 'uploading') {
-              setUploadStageLabel('Uploading screenshot...')
+              setUploadStageLabel('Uploading screenshot…')
               setUploadProgress((prev) => Math.max(prev, 32))
             }
           },
@@ -309,7 +371,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       }
 
       clearInterval(progressTimer)
-      setUploadStageLabel(isCash ? 'Saving cash booking...' : 'Confirming your seat...')
+      setUploadStageLabel(isCash ? 'Saving cash booking…' : 'Confirming your seat…')
       setUploadProgress(80)
 
       const proofParam = isCash ? 'CASH_ON_CAMPUS' : storagePath
@@ -378,7 +440,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
       setUploadProgress(100)
       setStep(3)
     } catch (err) {
-      setError(
+      triggerError(
         err?.message ||
           'Could not complete your booking. Please try again or check seat availability.'
       )
@@ -391,23 +453,18 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
     }
   }
 
-  const handleGoToPass = () => {
-    onClose()
-    navigate('/pass', { state: { justBooked: true } })
-  }
-
   const useUploadedQr = Boolean(config?.qr_url?.trim()) && !qrImgFailed
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-0 sm:p-4"
-      onClick={step === 3 ? handleGoToPass : onClose}
+      className="modal-backdrop-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141413]/55 dark:bg-black/75 backdrop-blur-[2px] p-0 sm:p-4 overscroll-contain"
+      onClick={submitting ? undefined : step === 3 ? handleGoToPass : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="booking-modal-title"
     >
       <div
-        className="w-full sm:max-w-[460px] max-h-[92dvh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
+        className="modal-sheet-in w-full sm:max-w-[460px] max-h-[92svh] flex flex-col bg-white dark:bg-[#171716] rounded-t-3xl sm:rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -415,10 +472,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] dark:text-[#10B981] bg-[#E8F5EE] dark:bg-[#10B981]/15 px-2 py-0.5 rounded-full">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#0F6E4A] dark:text-[#10B981] bg-[#E8F5EE] dark:bg-[#10B981]/15 px-2 py-0.5 rounded-full whitespace-nowrap">
                   {step === 3 ? 'Seat Locked' : `Step ${step} of 2`}
                 </span>
-                <span className="text-[12px] text-[#78756C] dark:text-[#9C9990]">
+                <span className="text-[12px] text-[#5C5A52] dark:text-[#A39F96] truncate">
                   {step === 1
                     ? 'Passenger Details'
                     : step === 2
@@ -434,7 +491,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               >
                 {bus.boarding_point || 'BITS Main Gate'} → {normalizedRoute.name}
               </h2>
-              <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+              <p className="font-mono-tabular text-[12px] text-[#5C5A52] dark:text-[#A39F96] mt-0.5">
                 {formatBusLabel(bus)} · {formatDateWithDay(bus.travel_date)} ·{' '}
                 {formatTime12h(bus.departure_time)} · {formatFare(bus.fare)}
               </p>
@@ -442,7 +499,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               {(bus.agency_name || hasBusMedia) && step !== 3 && (
                 <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
                   {bus.agency_name && (
-                    <span className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate">
+                    <span className="text-[11.5px] text-[#5C5A52] dark:text-[#A39F96] truncate">
                       Operated by{' '}
                       <strong className="font-semibold text-[#141413] dark:text-[#F4F2EC]">
                         {bus.agency_name}
@@ -456,12 +513,12 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       id="btn-booking-view-media"
                       type="button"
                       onClick={() => setMediaPreviewOpen(true)}
-                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#0F6E4A] dark:text-[#10B981] hover:underline whitespace-nowrap shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981] cursor-pointer"
                     >
                       {busVideoUrl ? (
-                        <Play className="w-3 h-3 fill-current" />
+                        <Play className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
                       ) : (
-                        <Camera className="w-3 h-3" />
+                        <Camera className="w-3 h-3 shrink-0" aria-hidden="true" />
                       )}
                       <span>View Bus Photos &amp; Video</span>
                     </button>
@@ -472,38 +529,54 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
             <button
               type="button"
+              disabled={submitting}
               onClick={step === 3 ? handleGoToPass : onClose}
-              className="p-1.5 rounded-lg text-[#6B6860] dark:text-[#9C9990] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition cursor-pointer"
+              className="p-1.5 rounded-lg text-[#5C5A52] dark:text-[#A39F96] hover:bg-[#F6F5F0] dark:hover:bg-[#22211F] hover:text-[#141413] dark:hover:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] disabled:opacity-40 cursor-pointer shrink-0"
               aria-label="Close booking modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div ref={modalBodyRef} className="overflow-y-auto px-5 py-4 flex-1">
+        <div ref={modalBodyRef} className="overflow-y-auto overscroll-contain px-5 py-4 flex-1">
           {error && (
             <div
+              key={errorShakeKey}
               role="alert"
-              className="mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
+              aria-live="assertive"
+              className="error-shake mb-4 flex items-start gap-2 rounded-xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 px-3.5 py-2.5 text-[13px] font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
           {step === 3 ? (
             <div className="py-3 text-center space-y-5">
-              <div className="w-14 h-14 rounded-2xl bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981] mx-auto flex items-center justify-center">
-                <CheckCircle2 className="w-7 h-7" />
+              <div
+                aria-hidden="true"
+                className="success-ring-in w-14 h-14 rounded-2xl bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 text-[#0F6E4A] dark:text-[#10B981] mx-auto flex items-center justify-center"
+              >
+                <svg
+                  className="w-7 h-7"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path className="success-check-path" d="M5 13l4.5 4.5L19 7.5" />
+                </svg>
               </div>
 
               <div>
-                <h3 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                <h3 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC] [text-wrap:pretty]">
                   {isCash ? 'Cash request received!' : 'Your seat is reserved!'}
                 </h3>
-                <p className="font-mono-tabular text-[12px] text-[#6B6860] dark:text-[#9C9990] mt-1">
+                <p className="font-mono-tabular text-[12px] text-[#5C5A52] dark:text-[#A39F96] mt-1">
                   {name.trim()} · {bitsId.trim().toUpperCase()} · {dropStop}
                 </p>
               </div>
@@ -517,12 +590,12 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   className="mt-0.5"
                 />
                 <div className="min-w-0">
-                  <p className="text-[13.5px] leading-relaxed text-[#141413] dark:text-[#F4F2EC] font-medium">
+                  <p className="text-[13.5px] leading-relaxed text-[#141413] dark:text-[#F4F2EC] font-medium [text-wrap:pretty]">
                     {isCash
                       ? `“Seat reserved — pay ${formatFare(bus.fare)} in cash to a campus coordinator so we can verify your ticket and unlock your bus WhatsApp group.”`
                       : '“Seat locked — we’ll verify your payment screenshot shortly and unlock your bus WhatsApp group.”'}
                   </p>
-                  <p className="text-[11.5px] text-[#6B6860] dark:text-[#9C9990] mt-1.5">
+                  <p className="text-[11.5px] text-[#5C5A52] dark:text-[#A39F96] mt-1.5">
                     — {coordinator.name}, Gate Coordinator
                   </p>
                 </div>
@@ -531,86 +604,131 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               <button
                 type="button"
                 onClick={handleGoToPass}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14.5px] py-3.5 px-5 transition cursor-pointer"
+                className="w-full whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14.5px] py-3.5 px-5 active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 cursor-pointer"
               >
                 <span>Open My Boarding Pass</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           ) : step === 1 ? (
-            <form id="booking-step1-form" onSubmit={handleNextStep} className="space-y-3.5">
+            <form
+              id="booking-step1-form"
+              onSubmit={handleNextStep}
+              noValidate
+              className="space-y-3.5"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
-                    Full Name
+                  <label
+                    htmlFor="booking-full-name"
+                    className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                  >
+                    Full Name <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
                   <input
+                    ref={nameInputRef}
+                    id="booking-full-name"
+                    name="name"
                     type="text"
+                    autoComplete="name"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Aarav Sharma"
-                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#78756C] dark:placeholder:text-[#7E7B73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                  <label
+                    htmlFor="booking-bits-email"
+                    className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                  >
                     BITS Email
                   </label>
                   <input
+                    id="booking-bits-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
+                    spellCheck={false}
                     readOnly
                     value={user?.email || ''}
-                    className="w-full rounded-xl border border-[#EAE8E0] dark:border-[#232220] bg-[#F6F5F0] dark:bg-[#121211] px-3 py-2.5 font-mono-tabular text-[12.5px] text-[#6B6860] dark:text-[#9C9990] cursor-not-allowed"
+                    className="w-full rounded-xl border border-[#EAE8E0] dark:border-[#232220] bg-[#F6F5F0] dark:bg-[#121211] px-3 py-2.5 font-mono-tabular text-[12.5px] text-[#5C5A52] dark:text-[#A39F96] cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/20 dark:focus-visible:ring-[#F4F2EC]/20"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                  <label
+                    htmlFor="booking-bits-id"
+                    className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                  >
                     BITS ID <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
                   <input
+                    ref={bitsIdInputRef}
+                    id="booking-bits-id"
+                    name="bits_id"
                     type="text"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
                     required
                     value={bitsId}
                     onChange={(e) => setBitsId(e.target.value.toUpperCase())}
                     placeholder="2024A7PS0123H"
                     maxLength={16}
-                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[13.5px] uppercase text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[13.5px] uppercase text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#78756C] dark:placeholder:text-[#7E7B73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                  <label
+                    htmlFor="booking-phone"
+                    className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                  >
                     WhatsApp Number (10 digits){' '}
                     <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                   </label>
                   <input
+                    ref={phoneInputRef}
+                    id="booking-phone"
+                    name="tel"
                     type="tel"
                     inputMode="numeric"
+                    autoComplete="tel-national"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="9876543210"
-                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                    className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 font-mono-tabular text-[14px] text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#78756C] dark:placeholder:text-[#7E7B73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                <label
+                  htmlFor="booking-drop-stop"
+                  className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                >
                   Drop Stop <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                 </label>
                 <select
+                  ref={dropStopRef}
+                  id="booking-drop-stop"
+                  name="drop_stop"
                   value={dropStop}
                   onChange={(e) => setDropStop(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                 >
                   {stops.map((stop) => (
-                    <option key={stop} value={stop}>
+                    <option
+                      key={stop}
+                      value={stop}
+                      className="bg-white dark:bg-[#1E1E1C] text-[#141413] dark:text-[#F4F2EC]"
+                    >
                       {stop}
                     </option>
                   ))}
@@ -618,18 +736,26 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5">
+                <span
+                  id="booking-luggage-label"
+                  className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1.5"
+                >
                   Luggage Estimate
-                </label>
-                <div className="grid grid-cols-2 gap-2">
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="booking-luggage-label"
+                  className="grid grid-cols-2 gap-2"
+                >
                   {LUGGAGE_OPTIONS.map((opt) => {
                     const active = luggage === opt
                     return (
                       <button
                         key={opt}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setLuggage(opt)}
-                        className={`rounded-xl px-3 py-2 text-[13px] font-medium border text-left transition cursor-pointer ${
+                        className={`rounded-xl px-3 py-2 text-[13px] font-medium border text-left whitespace-nowrap transition-[background-color,border-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer ${
                           active
                             ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] border-[#141413] dark:border-[#F4F2EC]'
                             : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] text-[#4A4842] dark:text-[#B8B5AC] border-[#E4E2DA] dark:border-[#2A2926] hover:border-[#C5C2B7] dark:hover:border-[#3D3C38]'
@@ -643,23 +769,33 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1">
+                <label
+                  htmlFor="booking-flight-train"
+                  className="block text-[12px] font-semibold text-[#4A4842] dark:text-[#B8B5AC] mb-1"
+                >
                   Flight / Train #{' '}
-                  <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
+                  <span className="text-[#5C5A52] dark:text-[#A39F96] font-normal">(optional)</span>
                 </label>
                 <input
+                  id="booking-flight-train"
+                  name="flight_or_train"
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={flightOrTrain}
                   onChange={(e) => setFlightOrTrain(e.target.value)}
                   placeholder="e.g. 6E 2145 or 12723 Telangana Exp"
-                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                  className="w-full rounded-xl border border-[#DFDDD4] dark:border-[#2A2926] bg-white dark:bg-[#1E1E1C] px-3 py-2.5 text-[14px] text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#78756C] dark:placeholder:text-[#7E7B73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                 />
               </div>
 
               {/* Simple Refund Assurance Note */}
               <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] px-3.5 py-2.5 flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0 mt-0.5" />
-                <p className="text-[12px] leading-relaxed text-[#5C5A52] dark:text-[#9C9990]">
+                <ShieldCheck
+                  className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <p className="text-[12px] leading-relaxed text-[#5C5A52] dark:text-[#A39F96] [text-wrap:pretty]">
                   {refundPolicy}
                 </p>
               </div>
@@ -667,16 +803,16 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
           ) : (
             <form id="booking-step2-form" onSubmit={handleSubmitBooking} className="space-y-4">
               {/* Exact Fare Banner */}
-              <div className="rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#6B6860] dark:text-[#9C9990]">
-                    Amount Payable via UPI
+              <div className="rounded-2xl bg-[#F6F5F0] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96]">
+                    Amount Payable via {paymentMethodHeading}
                   </p>
                   <p className="font-mono-tabular text-[28px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-tight mt-0.5">
                     {formatFare(bus.fare)}
                   </p>
                 </div>
-                <div className="text-right text-[12px] text-[#6B6860] dark:text-[#9C9990]">
+                <div className="text-right text-[12px] text-[#5C5A52] dark:text-[#A39F96] shrink-0">
                   <p className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                     {bitsId.toUpperCase()}
                   </p>
@@ -686,24 +822,27 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
               {/* Mandatory Booking Terms & Undertaking Card (Right above Payment Section) */}
               <div
-                className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
+                className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors duration-200 ${
                   undertakingAgreed
                     ? 'bg-[#F3F8F5]/75 dark:bg-[#10B981]/10 border-[#B8DFCD] dark:border-[#10B981]/40'
                     : 'bg-[#FAF9F5] dark:bg-[#1E1E1C] border-[#E4E2DA] dark:border-[#2A2926]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0" />
-                    <h3 className="text-[12px] font-bold uppercase tracking-wider text-[#141413] dark:text-[#F4F2EC]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ShieldCheck
+                      className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-[12px] font-bold uppercase tracking-wider text-[#141413] dark:text-[#F4F2EC] truncate">
                       Booking Terms &amp; Undertaking
                     </h3>
                   </div>
                   <span
-                    className={`font-mono-tabular text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                    className={`shrink-0 whitespace-nowrap font-mono-tabular text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
                       undertakingAgreed
                         ? 'bg-[#E8F5EE] dark:bg-[#10B981]/20 border-[#B8DFCD] dark:border-[#10B981]/45 text-[#0F6E4A] dark:text-[#10B981]'
-                        : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B]'
+                        : 'bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border-[#F5D399] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B]'
                     }`}
                   >
                     {undertakingAgreed ? 'Agreed' : 'Required'}
@@ -727,18 +866,46 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   ))}
                 </ul>
 
-                <label className="flex items-start gap-2.5 pt-2.5 border-t border-[#E4E2DA] dark:border-[#2A2926] cursor-pointer select-none">
-                  <input
-                    ref={undertakingCheckboxRef}
-                    id="checkbox-undertaking"
-                    type="checkbox"
-                    checked={undertakingAgreed}
-                    onChange={(e) => {
-                      setUndertakingAgreed(e.target.checked)
-                      if (e.target.checked) setError('')
-                    }}
-                    className="mt-0.5 h-4 w-4 rounded accent-[#0F6E4A] dark:accent-[#10B981] cursor-pointer shrink-0"
-                  />
+                <label
+                  htmlFor="checkbox-undertaking"
+                  className="flex items-start gap-2.5 pt-2.5 border-t border-[#E4E2DA] dark:border-[#2A2926] cursor-pointer select-none"
+                >
+                  <span className="relative mt-0.5 flex items-center justify-center shrink-0">
+                    <input
+                      ref={undertakingCheckboxRef}
+                      id="checkbox-undertaking"
+                      name="undertaking_agreed"
+                      type="checkbox"
+                      checked={undertakingAgreed}
+                      onChange={(e) => {
+                        setUndertakingAgreed(e.target.checked)
+                        if (e.target.checked) setError('')
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`w-[18px] h-[18px] rounded-[5px] border flex items-center justify-center transition-[background-color,border-color] duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0F6E4A] dark:peer-focus-visible:ring-[#10B981] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-white dark:peer-focus-visible:ring-offset-[#1E1E1C] ${
+                        undertakingAgreed
+                          ? 'checkbox-pop bg-[#0F6E4A] dark:bg-[#10B981] border-[#0F6E4A] dark:border-[#10B981] text-white dark:text-[#0E0E0D]'
+                          : 'bg-white dark:bg-[#141413] border-[#C5C2B7] dark:border-[#3D3C38]'
+                      }`}
+                    >
+                      {undertakingAgreed && (
+                        <svg
+                          className="w-3 h-3"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path className="check-draw" d="M3.2 8.4L6.5 11.6L12.8 4.6" />
+                        </svg>
+                      )}
+                    </span>
+                  </span>
                   <span className="text-[12.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] leading-snug">
                     I have read and agree to the booking terms above.
                   </span>
@@ -748,24 +915,25 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
               {/* Payment Section — Locked & Blurred until Undertaking is Accepted */}
               <div className="relative">
                 {!undertakingAgreed && (
-                  <div
-                    onClick={() => undertakingCheckboxRef.current?.focus()}
-                    className="absolute inset-0 z-10 flex items-center justify-center p-4 rounded-2xl bg-[#F6F5F0]/45 dark:bg-[#0E0E0D]/50 backdrop-blur-[1.5px] cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={focusUndertaking}
+                    className="absolute inset-0 z-10 flex items-center justify-center p-4 rounded-2xl bg-[#F6F5F0]/45 dark:bg-[#0E0E0D]/50 backdrop-blur-[1.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981] cursor-pointer"
                   >
-                    <div className="rounded-2xl bg-white/95 dark:bg-[#171716]/95 border border-[#E4E2DA] dark:border-[#2A2926] shadow-lg px-4 py-3 flex items-center gap-2.5 max-w-[290px] text-left">
-                      <span className="w-8 h-8 rounded-xl bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B] flex items-center justify-center shrink-0">
-                        <Lock className="w-4 h-4" />
+                    <span className="rounded-2xl bg-white/95 dark:bg-[#171716]/95 border border-[#E4E2DA] dark:border-[#2A2926] shadow-lg px-4 py-3 flex items-center gap-2.5 max-w-[290px] text-left">
+                      <span className="w-8 h-8 rounded-xl bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B] flex items-center justify-center shrink-0">
+                        <Lock className="w-4 h-4" aria-hidden="true" />
                       </span>
-                      <p className="text-[12.5px] font-semibold leading-snug text-[#141413] dark:text-[#F4F2EC]">
+                      <span className="text-[12.5px] font-semibold leading-snug text-[#141413] dark:text-[#F4F2EC]">
                         Agree to terms above to unlock payment
-                      </p>
-                    </div>
-                  </div>
+                      </span>
+                    </span>
+                  </button>
                 )}
 
                 <div
                   aria-hidden={!undertakingAgreed}
-                  className={`space-y-4 transition duration-300 ${
+                  className={`space-y-4 transition-[opacity,filter] duration-250 ${
                     undertakingAgreed
                       ? 'blur-0 opacity-100'
                       : 'blur-[5px] opacity-55 pointer-events-none select-none'
@@ -796,17 +964,30 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                               setPaymentMethod(method.id)
                               setError('')
                             }}
-                            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-[12px] font-semibold transition cursor-pointer disabled:opacity-60 ${
+                            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-[12px] font-semibold whitespace-nowrap transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer disabled:opacity-60 ${
                               active
                                 ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
-                                : 'text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                                : 'text-[#5C5A52] dark:text-[#A39F96] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                             }`}
                           >
-                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span className="truncate">{method.label}</span>
                           </button>
                         )
                       })}
+                    </div>
+                  )}
+
+                  {/* Copy confirmation toast */}
+                  {copyToast && (
+                    <div
+                      key={copyToast.id}
+                      role="status"
+                      aria-live="polite"
+                      className="toast-enter flex items-center justify-center gap-1.5 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-3 py-1.5 text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981]"
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{copyToast.message}</span>
                     </div>
                   )}
 
@@ -823,6 +1004,9 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                           <img
                             src={config.qr_url}
                             alt="BPHC Shuttle UPI QR Code"
+                            width={176}
+                            height={176}
+                            decoding="async"
                             onError={() => setQrImgFailed(true)}
                             className="w-44 h-44 object-contain rounded-lg bg-white"
                           />
@@ -837,7 +1021,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
                       <div className="mt-3.5 w-full flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
                         <div className="text-left min-w-0">
-                          <p className="text-[10.5px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                          <p className="text-[10.5px] uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96] font-semibold">
                             UPI ID
                           </p>
                           <p className="font-mono-tabular text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] truncate">
@@ -848,17 +1032,20 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                           type="button"
                           disabled={!undertakingAgreed}
                           tabIndex={undertakingAgreed ? 0 : -1}
-                          onClick={() => handleCopyText('upi', upiId)}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                          onClick={() => handleCopyText('upi', upiId, 'UPI ID')}
+                          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                         >
                           {copiedField === 'upi' ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                              <Check
+                                className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981] shrink-0"
+                                aria-hidden="true"
+                              />
                               <span className="text-[#0F6E4A] dark:text-[#10B981]">Copied</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5" />
+                              <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span>Copy</span>
                             </>
                           )}
@@ -869,11 +1056,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         href={undertakingAgreed ? upiDeepLink : undefined}
                         tabIndex={undertakingAgreed ? 0 : -1}
                         aria-disabled={!undertakingAgreed}
-                        className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[13.5px] py-2.5 px-4 transition"
+                        className="mt-3 w-full whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#E8F5EE] dark:bg-[#10B981]/15 hover:bg-[#D9EFE2] dark:hover:bg-[#10B981]/25 border border-[#B8DFCD] dark:border-[#10B981]/40 text-[#0F6E4A] dark:text-[#10B981] font-semibold text-[13.5px] py-2.5 px-4 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981]"
                       >
-                        <Smartphone className="w-4 h-4" />
+                        <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>Open UPI App to Pay {formatFare(bus.fare)}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       </a>
                     </div>
                   )}
@@ -882,11 +1069,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   {activePaymentMethod === 'netbanking' && (
                     <div className="rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] bg-white dark:bg-[#1B1B19] p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EFECE4] dark:border-[#2A2926]">
-                        <div>
+                        <div className="min-w-0">
                           <p className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#0F6E4A] dark:text-[#10B981]">
                             IMPS / NEFT / Bank Transfer
                           </p>
-                          <p className="text-[12.5px] text-[#6B6860] dark:text-[#9C9990] mt-0.5">
+                          <p className="text-[12.5px] text-[#5C5A52] dark:text-[#A39F96] mt-0.5">
                             Transfer exact fare and upload screenshot below
                           </p>
                         </div>
@@ -896,7 +1083,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       </div>
 
                       {!hasBankDetails ? (
-                        <div className="rounded-xl bg-[#FAF9F5] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] p-3 text-[12.5px] text-[#6B6860] dark:text-[#9C9990] leading-relaxed">
+                        <div className="rounded-xl bg-[#FAF9F5] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] p-3 text-[12.5px] text-[#5C5A52] dark:text-[#A39F96] leading-relaxed">
                           Bank details haven&apos;t been published yet. Please use UPI QR or contact a
                           coordinator on{' '}
                           <Link
@@ -912,7 +1099,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         <div className="space-y-2">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
-                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                              <p className="text-[10px] uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96] font-semibold">
                                 Account Name
                               </p>
                               <p className="text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] mt-0.5">
@@ -920,7 +1107,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                               </p>
                             </div>
                             <div className="rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
-                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                              <p className="text-[10px] uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96] font-semibold">
                                 Bank Name
                               </p>
                               <p className="text-[13px] font-semibold text-[#141413] dark:text-[#F4F2EC] mt-0.5">
@@ -931,7 +1118,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
                           <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
                             <div className="min-w-0">
-                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                              <p className="text-[10px] uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96] font-semibold">
                                 Account Number
                               </p>
                               <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
@@ -943,19 +1130,24 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                                 type="button"
                                 disabled={!undertakingAgreed}
                                 tabIndex={undertakingAgreed ? 0 : -1}
-                                onClick={() => handleCopyText('account', bankAccountNumber)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                                onClick={() =>
+                                  handleCopyText('account', bankAccountNumber, 'Account number')
+                                }
+                                className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                               >
                                 {copiedField === 'account' ? (
                                   <>
-                                    <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                                    <Check
+                                      className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981] shrink-0"
+                                      aria-hidden="true"
+                                    />
                                     <span className="text-[#0F6E4A] dark:text-[#10B981]">
                                       Copied
                                     </span>
                                   </>
                                 ) : (
                                   <>
-                                    <Copy className="w-3.5 h-3.5" />
+                                    <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                     <span>Copy</span>
                                   </>
                                 )}
@@ -965,7 +1157,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
                           <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F0] dark:bg-[#141413] border border-[#E4E2DA] dark:border-[#2A2926] px-3 py-2">
                             <div className="min-w-0">
-                              <p className="text-[10px] uppercase tracking-wider text-[#78756C] dark:text-[#9C9990] font-semibold">
+                              <p className="text-[10px] uppercase tracking-wider text-[#5C5A52] dark:text-[#A39F96] font-semibold">
                                 IFSC Code
                               </p>
                               <p className="font-mono-tabular text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
@@ -977,19 +1169,22 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                                 type="button"
                                 disabled={!undertakingAgreed}
                                 tabIndex={undertakingAgreed ? 0 : -1}
-                                onClick={() => handleCopyText('ifsc', bankIfsc)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition cursor-pointer"
+                                onClick={() => handleCopyText('ifsc', bankIfsc, 'IFSC code')}
+                                className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1E1E1C] border border-[#DFDDD4] dark:border-[#2A2926] hover:border-[#141413] dark:hover:border-[#F4F2EC] px-2.5 py-1.5 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                               >
                                 {copiedField === 'ifsc' ? (
                                   <>
-                                    <Check className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981]" />
+                                    <Check
+                                      className="w-3.5 h-3.5 text-[#0F6E4A] dark:text-[#10B981] shrink-0"
+                                      aria-hidden="true"
+                                    />
                                     <span className="text-[#0F6E4A] dark:text-[#10B981]">
                                       Copied
                                     </span>
                                   </>
                                 ) : (
                                   <>
-                                    <Copy className="w-3.5 h-3.5" />
+                                    <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                     <span>Copy</span>
                                   </>
                                 )}
@@ -1005,11 +1200,11 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   {activePaymentMethod === 'cash' && (
                     <div className="rounded-2xl border border-[#F5C26B] dark:border-[#F59E0B]/40 bg-[#FEF3E2]/55 dark:bg-[#F59E0B]/10 p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F5D399] dark:border-[#F59E0B]/25">
-                        <div>
-                          <p className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#B45309] dark:text-[#F59E0B]">
+                        <div className="min-w-0">
+                          <p className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#92400E] dark:text-[#F59E0B]">
                             Campus Cash Payment
                           </p>
-                          <p className="text-[12px] text-[#78756C] dark:text-[#C5C2B8] mt-0.5">
+                          <p className="text-[12px] text-[#5C5A52] dark:text-[#C5C2B8] mt-0.5">
                             No screenshot required
                           </p>
                         </div>
@@ -1018,7 +1213,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         </span>
                       </div>
 
-                      <p className="text-[13px] leading-relaxed text-[#141413] dark:text-[#F4F2EC]">
+                      <p className="text-[13px] leading-relaxed text-[#141413] dark:text-[#F4F2EC] [text-wrap:pretty]">
                         {cashInstructions}
                       </p>
 
@@ -1026,24 +1221,27 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         to="/support"
                         onClick={onClose}
                         tabIndex={undertakingAgreed ? 0 : -1}
-                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white dark:bg-[#171716] hover:bg-[#FAF9F5] dark:hover:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13px] py-2.5 px-4 transition"
+                        className="w-full whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-white dark:bg-[#171716] hover:bg-[#FAF9F5] dark:hover:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] font-semibold text-[13px] py-2.5 px-4 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
                       >
-                        <Headset className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+                        <Headset
+                          className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981] shrink-0"
+                          aria-hidden="true"
+                        />
                         <span>Contact a Coordinator on Support</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       </Link>
 
                       {submitting && (
                         <div className="pt-2 border-t border-[#F5D399] dark:border-[#F59E0B]/25 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11.5px] font-medium text-[#B45309] dark:text-[#F59E0B]">
-                            <span>{uploadStageLabel || 'Saving cash request...'}</span>
+                          <div className="flex items-center justify-between text-[11.5px] font-medium text-[#92400E] dark:text-[#F59E0B]">
+                            <span>{uploadStageLabel || 'Saving cash request…'}</span>
                             <span className="font-mono-tabular font-semibold">
                               {uploadProgress}%
                             </span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-[#F5DFC0] dark:bg-[#232220] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#D97706] dark:bg-[#F59E0B] transition-all duration-300 ease-out"
+                              className="h-full rounded-full bg-[#D97706] dark:bg-[#F59E0B] transition-[width] duration-300 ease-out"
                               style={{ width: `${Math.min(100, Math.max(12, uploadProgress))}%` }}
                             />
                           </div>
@@ -1055,14 +1253,17 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                   {/* Required Payment Screenshot Upload (UPI QR & Net Banking only) */}
                   {requiresScreenshot && (
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[12.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="input-payment-screenshot"
+                          className="text-[12.5px] font-bold text-[#141413] dark:text-[#F4F2EC]"
+                        >
                           {isNetBanking
                             ? 'Upload Payment Confirmation Screenshot'
                             : 'Upload Payment Screenshot'}{' '}
                           <span className="text-[#C93B3B] dark:text-[#F87171]">*</span>
                         </label>
-                        <span className="font-mono-tabular text-[11px] text-[#78756C] dark:text-[#9C9990]">
+                        <span className="font-mono-tabular text-[11px] text-[#5C5A52] dark:text-[#A39F96] whitespace-nowrap shrink-0">
                           Image · Max 15MB
                         </span>
                       </div>
@@ -1070,6 +1271,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       <input
                         ref={fileInputRef}
                         id="input-payment-screenshot"
+                        name="payment_screenshot"
                         type="file"
                         accept="image/*"
                         disabled={!undertakingAgreed || submitting}
@@ -1081,8 +1283,8 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                       {compressing ? (
                         <div className="rounded-2xl border border-[#B8DFCD] dark:border-[#10B981]/40 bg-[#E8F5EE]/40 dark:bg-[#10B981]/10 px-4 py-5 space-y-2.5">
                           <div className="flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
-                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                            <span>Optimizing screenshot for upload...</span>
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                            <span>Optimizing screenshot for upload…</span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
                             <div className="h-full w-2/3 rounded-full bg-[#0F6E4A] dark:bg-[#10B981] animate-pulse" />
@@ -1094,17 +1296,19 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                             <img
                               src={proofPreviewUrl}
                               alt="Payment screenshot preview"
+                              width={64}
+                              height={80}
                               className="w-16 h-20 rounded-xl object-cover border border-[#CBE7D7] dark:border-[#10B981]/35 bg-white shrink-0"
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 text-[#0F6E4A] dark:text-[#10B981] text-[12px] font-bold">
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>Screenshot attached</span>
                               </div>
                               <p className="text-[12.5px] font-medium text-[#141413] dark:text-[#F4F2EC] truncate mt-0.5">
                                 {proofFile.name}
                               </p>
-                              <p className="font-mono-tabular text-[11px] text-[#6B6860] dark:text-[#9C9990]">
+                              <p className="font-mono-tabular text-[11px] text-[#5C5A52] dark:text-[#A39F96]">
                                 {proofMeta && proofMeta.originalSize > proofMeta.compressedSize
                                   ? `${formatFileSize(proofMeta.originalSize)} → ${formatFileSize(proofFile.size)}`
                                   : formatFileSize(proofFile.size)}
@@ -1115,19 +1319,21 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                                   disabled={!undertakingAgreed || submitting}
                                   tabIndex={undertakingAgreed ? 0 : -1}
                                   onClick={() => fileInputRef.current?.click()}
-                                  className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline cursor-pointer disabled:opacity-50"
+                                  className="text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] underline whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer disabled:opacity-50"
                                 >
                                   Change
                                 </button>
-                                <span className="text-[#C5C2B7] dark:text-[#3D3C38]">·</span>
+                                <span className="text-[#C5C2B7] dark:text-[#3D3C38]" aria-hidden="true">
+                                  ·
+                                </span>
                                 <button
                                   type="button"
                                   disabled={!undertakingAgreed || submitting}
                                   tabIndex={undertakingAgreed ? 0 : -1}
                                   onClick={handleClearScreenshot}
-                                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline cursor-pointer disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#C93B3B] dark:text-[#F87171] hover:underline whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C93B3B] dark:focus-visible:ring-[#F87171] cursor-pointer disabled:opacity-50"
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                                   <span>Remove</span>
                                 </button>
                               </div>
@@ -1137,14 +1343,14 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                           {submitting && (
                             <div className="pt-2 border-t border-[#CBE7D7] dark:border-[#10B981]/25 space-y-1.5">
                               <div className="flex items-center justify-between text-[11.5px] font-medium text-[#0F6E4A] dark:text-[#10B981]">
-                                <span>{uploadStageLabel || 'Uploading screenshot...'}</span>
+                                <span>{uploadStageLabel || 'Uploading screenshot…'}</span>
                                 <span className="font-mono-tabular font-semibold">
                                   {uploadProgress}%
                                 </span>
                               </div>
                               <div className="h-1.5 w-full rounded-full bg-[#D8ECE1] dark:bg-[#232220] overflow-hidden">
                                 <div
-                                  className="h-full rounded-full bg-[#0F6E4A] dark:bg-[#10B981] transition-all duration-300 ease-out"
+                                  className="h-full rounded-full bg-[#0F6E4A] dark:bg-[#10B981] transition-[width] duration-300 ease-out"
                                   style={{ width: `${Math.min(100, Math.max(8, uploadProgress))}%` }}
                                 />
                               </div>
@@ -1157,10 +1363,10 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                           disabled={!undertakingAgreed}
                           tabIndex={undertakingAgreed ? 0 : -1}
                           onClick={() => fileInputRef.current?.click()}
-                          className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] dark:border-[#2E2D2A] hover:border-[#0F6E4A] dark:hover:border-[#10B981] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#F3F8F5] dark:hover:bg-[#10B981]/10 px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition cursor-pointer"
+                          className="w-full rounded-2xl border-[1.5px] border-dashed border-[#CFCBC0] dark:border-[#2E2D2A] hover:border-[#0F6E4A] dark:hover:border-[#10B981] bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#F3F8F5] dark:hover:bg-[#10B981]/10 px-4 py-6 flex flex-col items-center justify-center text-center gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981] cursor-pointer"
                         >
                           <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926] text-[#0F6E4A] dark:text-[#10B981] flex items-center justify-center shadow-xs">
-                            <ImagePlus className="w-5 h-5" />
+                            <ImagePlus className="w-5 h-5" aria-hidden="true" />
                           </div>
                           <div>
                             <p className="text-[13.5px] font-bold text-[#141413] dark:text-[#F4F2EC]">
@@ -1168,7 +1374,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                                 ? 'Tap to Upload Transfer Receipt'
                                 : 'Tap to Upload Payment Screenshot'}
                             </p>
-                            <p className="text-[12px] text-[#78756C] dark:text-[#9C9990] mt-0.5">
+                            <p className="text-[12px] text-[#5C5A52] dark:text-[#A39F96] mt-0.5">
                               {isNetBanking
                                 ? 'Screenshot of your IMPS / NEFT bank confirmation (max 15MB)'
                                 : 'Screenshot of your GPay / PhonePe / Paytm receipt (max 15MB)'}
@@ -1177,7 +1383,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                         </button>
                       )}
 
-                      <p className="text-[11.5px] text-[#78756C] dark:text-[#9C9990] mt-1.5">
+                      <p className="text-[11.5px] text-[#5C5A52] dark:text-[#A39F96] mt-1.5">
                         Stored privately—auto-optimized so UTR numbers stay crisp and fast to verify.
                       </p>
                     </div>
@@ -1185,13 +1391,19 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
                   {/* Optional Reference / Note */}
                   <div>
-                    <label className="block text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1">
+                    <label
+                      htmlFor="input-utr-note"
+                      className="block text-[12px] font-semibold text-[#5C5A52] dark:text-[#B8B5AC] mb-1"
+                    >
                       {isCash ? 'Note for Coordinator' : isNetBanking ? 'Reference / UTR' : 'UTR / Note'}{' '}
-                      <span className="text-[#8A877E] dark:text-[#7E7B73] font-normal">(optional)</span>
+                      <span className="text-[#5C5A52] dark:text-[#A39F96] font-normal">(optional)</span>
                     </label>
                     <input
                       id="input-utr-note"
+                      name="payment_note"
                       type="text"
+                      autoComplete="off"
+                      spellCheck={false}
                       maxLength={40}
                       disabled={!undertakingAgreed}
                       tabIndex={undertakingAgreed ? 0 : -1}
@@ -1204,7 +1416,7 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                             ? 'Optional IMPS / NEFT reference number'
                             : 'Optional UPI ref or note'
                       }
-                      className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] focus:bg-white dark:focus:bg-[#141413] px-3 py-2 font-mono-tabular text-[13px] text-[#141413] dark:text-[#F4F2EC] focus:outline-none focus:border-[#141413] dark:focus:border-[#F4F2EC]"
+                      className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#FAF9F5] dark:bg-[#1E1E1C] focus:bg-white dark:focus:bg-[#141413] px-3 py-2 font-mono-tabular text-[13px] text-[#141413] dark:text-[#F4F2EC] placeholder:text-[#78756C] dark:placeholder:text-[#7E7B73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/25 dark:focus-visible:ring-[#F4F2EC]/25 focus-visible:border-[#141413] dark:focus-visible:border-[#F4F2EC]"
                     />
                   </div>
                 </div>
@@ -1215,23 +1427,23 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
 
         {/* Footer CTA (hidden on confirmation step 3) */}
         {step !== 3 && (
-          <div className="px-5 py-3.5 border-t border-[#EFECE4] dark:border-[#2A2926] bg-[#FAF9F6] dark:bg-[#131312] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#EFECE4] dark:border-[#2A2926] bg-[#FAF9F6] dark:bg-[#131312] flex items-center justify-between gap-3 shrink-0">
             {step === 1 ? (
               <>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
+                  className="shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#A39F96] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   form="booking-step1-form"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] sm:text-[14px] px-4 sm:px-5 py-2.5 active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 cursor-pointer"
                 >
                   <span>Continue to Payment</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
               </>
             ) : (
@@ -1243,9 +1455,9 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                     setError('')
                     setStep(1)
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#9C9990] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition cursor-pointer"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold text-[#5C5A52] dark:text-[#A39F96] hover:bg-[#ECEAE3] dark:hover:bg-[#22211F] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Back</span>
                 </button>
                 <button
@@ -1256,23 +1468,23 @@ export default function BookingModal({ bus, route, config, onClose, onBooked }) 
                     !undertakingAgreed ||
                     (requiresScreenshot && (compressing || !proofFile))
                   }
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[14px] px-5 py-2.5 transition cursor-pointer"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] disabled:opacity-50 text-white dark:text-[#0E0E0D] font-semibold text-[13.5px] sm:text-[14px] px-4 sm:px-5 py-2.5 active:scale-[0.98] transition-[background-color,opacity,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6E4A] dark:focus-visible:ring-[#10B981] focus-visible:ring-offset-2 cursor-pointer"
                 >
                   {requiresScreenshot && compressing ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Optimizing...</span>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      <span>Optimizing…</span>
                     </>
                   ) : submitting ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
                       <span>
-                        {uploadStageLabel || (isCash ? 'Confirming...' : 'Uploading & Booking...')}
+                        {uploadStageLabel || (isCash ? 'Confirming…' : 'Uploading & Booking…')}
                       </span>
                     </>
                   ) : (
                     <>
-                      <Check className="w-4 h-4" />
+                      <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{isCash ? 'Confirm Cash Request' : 'Confirm Booking'}</span>
                     </>
                   )}
