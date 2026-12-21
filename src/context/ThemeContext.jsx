@@ -42,7 +42,7 @@ export function ThemeProvider({ children }) {
     root.classList.toggle('dark', isDark)
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute('content', isDark ? '#0E0E0D' : '#F6F5F0')
+      meta.setAttribute('content', isDark ? '#0E0E0D' : '#FAF8F4')
     }
   }, [isDark])
 

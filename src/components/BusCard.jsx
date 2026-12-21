@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Bus, Camera, Play } from 'lucide-react'
 import {
   formatBusLabel,
@@ -7,11 +8,16 @@ import {
   formatTime12h,
   normalizeRouteDisplay,
 } from '../lib/format'
+import { EASE_EDITORIAL } from '../lib/motion'
 
 function getShortVehicleLabel(vehicleType) {
   const raw = String(vehicleType || '').trim()
   if (!raw) return ''
-  return raw.replace(/\s+bus$/i, '').trim()
+  return raw
+    .replace(/^\d+-Seater\s+/i, '')
+    .replace(/\s+Executive\s+/i, ' ')
+    .replace(/\s+bus$/i, '')
+    .trim()
 }
 
 export default function BusCard({
@@ -23,6 +29,7 @@ export default function BusCard({
   onOpenMedia,
 }) {
   const [thumbFailed, setThumbFailed] = useState(false)
+  const prefersReduced = useReducedMotion()
   const capacity = Math.max(1, Number(bus.capacity || 22))
   const bookedCount = Math.max(0, Number(stats?.booked_count ?? 0))
   const waitlistCount = Math.max(0, Number(stats?.waitlist_count ?? 0))
@@ -74,55 +81,72 @@ export default function BusCard({
   }
 
   return (
-    <article className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E2DA] dark:border-[#2A2926] shadow-[0_1px_3px_rgba(20,20,19,0.04)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.35)] overflow-hidden">
+    <article className="bg-white dark:bg-[#171716] rounded-[20px] border border-[#E4E0D6] dark:border-[#2A2926] hover:border-[#CFCAC0] dark:hover:border-[#3A3935] shadow-archival hover:shadow-archival-hover transition-[border-color,box-shadow] duration-200 overflow-hidden">
+      {/* Luggage-Tag / Boarding-Pass Top Header Strip */}
+      <div className="px-4 sm:px-5 py-2.5 bg-[#FAF8F4]/90 dark:bg-[#131312] border-b border-[#EFECE4] dark:border-[#242320] flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 font-mono-tabular text-[12px] font-bold tracking-[0.04em] text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              isFull
+                ? 'bg-[#D97706] dark:bg-[#F59E0B]'
+                : 'bg-[#0F6E4A] dark:bg-[#10B981]'
+            }`}
+          />
+          <span>{busLabel}</span>
+        </span>
+
+        <span
+          translate="no"
+          className="font-mono-tabular text-[12px] font-semibold tracking-[0.06em] text-[#52504A] dark:text-[#A39F96] whitespace-nowrap"
+        >
+          BPHC → {normalizedRoute.code}
+        </span>
+      </div>
+
       <div className="p-4 sm:p-5 pb-3.5">
-        {/* Time Row: 03:00 AM --- (2h 30m) --- 05:30 AM */}
+        {/* Time Row: 03:00 AM --- (1h 30m) --- 04:30 AM */}
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono-tabular text-[18px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
+          <span className="font-mono-tabular text-[19px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
             {formatTime12h(bus.departure_time)}
           </span>
 
           <div className="flex-1 flex items-center gap-1.5 min-w-[44px] px-0.5 sm:px-1">
             <span
               aria-hidden="true"
-              className="flex-1 border-t border-dashed border-[#D8D5CC] dark:border-[#2E2D2A]"
+              className="flex-1 border-t border-dashed border-[#D8D3C8] dark:border-[#2E2D2A]"
             />
             {duration && (
-              <span className="shrink-0 whitespace-nowrap font-mono-tabular text-[11px] font-medium text-[#5C5A52] dark:text-[#A39F96] bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] rounded-full px-2 sm:px-2.5 py-0.5">
+              <span className="shrink-0 whitespace-nowrap font-mono-tabular text-[12px] font-medium text-[#52504A] dark:text-[#A39F96] bg-[#FAF8F4] dark:bg-[#1E1E1C] border border-[#E4E0D6] dark:border-[#2A2926] rounded-full px-2.5 py-0.5">
                 {duration}
               </span>
             )}
             <span
               aria-hidden="true"
-              className="flex-1 border-t border-dashed border-[#D8D5CC] dark:border-[#2E2D2A]"
+              className="flex-1 border-t border-dashed border-[#D8D3C8] dark:border-[#2E2D2A]"
             />
           </div>
 
-          <span className="font-mono-tabular text-[18px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
+          <span className="font-mono-tabular text-[19px] sm:text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] whitespace-nowrap">
             {formatTime12h(bus.arrival_time)}
           </span>
         </div>
 
-        {/* Route & Bus Label + Operated by Topcabs + Photos & Video Button */}
+        {/* Route Title + Operator & Photos/Video Trigger */}
         <div className="mt-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug min-w-0 [text-wrap:pretty]">
-              {boardingLabel}{' '}
-              <span className="text-[#5C5A52] dark:text-[#A39F96] font-normal" aria-hidden="true">
-                →
-              </span>{' '}
-              {routeDestination}
-            </h2>
-            <span className="shrink-0 font-mono-tabular text-[11px] font-semibold bg-[#F6F5F0] dark:bg-[#22211F] border border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC] px-2 py-0.5 rounded-md whitespace-nowrap">
-              {busLabel}
-            </span>
-          </div>
+          <h2 className="text-[15.5px] sm:text-[16px] font-bold text-[#141413] dark:text-[#F4F2EC] leading-snug [text-wrap:pretty]">
+            {boardingLabel}{' '}
+            <span className="text-[#52504A] dark:text-[#A39F96] font-normal" aria-hidden="true">
+              →
+            </span>{' '}
+            {routeDestination}
+          </h2>
 
           {(agencyName || vehicleType || hasMedia) && (
             <div className="mt-1.5 flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[12.5px] text-[#5C5A52] dark:text-[#A39F96] min-w-0">
+              <p className="flex items-center gap-1.5 text-[12.5px] text-[#52504A] dark:text-[#A39F96] min-w-0">
                 <Bus
-                  className="w-3.5 h-3.5 text-[#5C5A52] dark:text-[#A39F96] shrink-0"
+                  className="w-3.5 h-3.5 text-[#52504A] dark:text-[#A39F96] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="truncate">
@@ -144,7 +168,7 @@ export default function BusCard({
                 <button
                   type="button"
                   onClick={() => openMediaLightbox('exterior')}
-                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-[#FAF9F5] dark:bg-[#1E1E1C] hover:bg-[#EFECE4] dark:hover:bg-[#262523] border border-[#E4E2DA] dark:border-[#2A2926] px-2.5 py-1 text-[11.5px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-[#FAF8F4] dark:bg-[#1E1E1C] hover:bg-[#EFECE3] dark:hover:bg-[#262523] border border-[#E4E0D6] dark:border-[#2A2926] px-2.5 py-1 text-[12px] font-semibold text-[#141413] dark:text-[#F4F2EC] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer"
                 >
                   {videoUrl ? (
                     <Play
@@ -169,13 +193,13 @@ export default function BusCard({
           <button
             type="button"
             onClick={() => openMediaLightbox('exterior')}
-            className="group relative mt-3.5 block w-full h-[168px] sm:h-[188px] rounded-2xl overflow-hidden bg-[#ECEAE3] dark:bg-[#1E1E1C] border border-[#EAE8E0] dark:border-[#2A2926] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#171716]"
+            className="group relative mt-3.5 block w-full h-[180px] sm:h-[200px] rounded-2xl overflow-hidden bg-[#EFECE3] dark:bg-[#1E1E1C] border border-[#E8E4DA] dark:border-[#2A2926] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#171716]"
             aria-label={`Inspect ${vendorBadgeText || 'bus'} photos and video tour`}
           >
             {thumbFailed ? (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#F2F0E8] to-[#E6E3D8] dark:from-[#1E1E1C] dark:to-[#141413] text-[#5C5A52] dark:text-[#A39F96] pb-6">
+              <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#F2F0E8] to-[#E6E3D8] dark:from-[#1E1E1C] dark:to-[#141413] text-[#52504A] dark:text-[#A39F96] pb-6">
                 <Bus className="w-7 h-7 opacity-65" aria-hidden="true" />
-                <span className="text-[11.5px] font-medium">
+                <span className="text-[12px] font-medium">
                   Tap to view photos &amp; walkthrough video
                 </span>
               </div>
@@ -188,7 +212,7 @@ export default function BusCard({
                 loading="lazy"
                 decoding="async"
                 onError={() => setThumbFailed(true)}
-                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300 ease-out"
+                className="w-full h-full object-cover object-[50%_58%] group-hover:scale-[1.03] transition-transform duration-300 ease-out"
               />
             )}
             <div
@@ -197,9 +221,9 @@ export default function BusCard({
             />
 
             {/* Bottom Overlay Row: Vendor Badge (Left) + Media Pill (Right) */}
-            <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1.5">
+            <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-1.5">
               {vendorBadgeText ? (
-                <span className="min-w-0 inline-flex items-center gap-1.5 rounded-full bg-[#141413]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-[#F4F2EC]">
+                <span className="min-w-0 inline-flex items-center gap-1.5 rounded-full bg-[#141413]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[12px] font-semibold text-[#F4F2EC]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"
@@ -211,7 +235,7 @@ export default function BusCard({
               )}
 
               {mediaPillLabel && (
-                <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-[#141413]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono-tabular text-[10px] sm:text-[10.5px] font-semibold text-white">
+                <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-[#141413]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono-tabular text-[12px] font-semibold text-white">
                   {videoUrl ? (
                     <Play
                       className="w-2.5 h-2.5 fill-current text-[#34D399] shrink-0"
@@ -233,7 +257,7 @@ export default function BusCard({
             {features.map((feat) => (
               <span
                 key={feat}
-                className="inline-flex items-center whitespace-nowrap rounded-full bg-[#FAF9F5] dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] px-2.5 py-0.5 text-[11.5px] font-medium text-[#5C5A52] dark:text-[#B5B2A8]"
+                className="inline-flex items-center whitespace-nowrap rounded-full bg-[#FAF8F4] dark:bg-[#1E1E1C] border border-[#E4E0D6] dark:border-[#2A2926] px-2.5 py-0.5 text-[12px] font-medium text-[#52504A] dark:text-[#B5B2A8]"
               >
                 {feat}
               </span>
@@ -272,7 +296,7 @@ export default function BusCard({
                 </div>
 
                 {isFull && (
-                  <span className="shrink-0 whitespace-nowrap font-mono-tabular text-[11px] font-bold tracking-tight bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
+                  <span className="shrink-0 whitespace-nowrap font-mono-tabular text-[12px] font-bold tracking-tight bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B] px-2.5 py-0.5 rounded-full">
                     {capacity}/{capacity} FULL
                   </span>
                 )}
@@ -280,7 +304,7 @@ export default function BusCard({
 
               <div className="mt-2 flex items-center justify-between gap-2 text-[12.5px]">
                 {isFull ? (
-                  <p className="text-[#5C5A52] dark:text-[#A39F96]">
+                  <p className="text-[#52504A] dark:text-[#A39F96]">
                     <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                       {capacity} / {capacity}
                     </span>{' '}
@@ -296,14 +320,27 @@ export default function BusCard({
                     )}
                   </p>
                 ) : (
-                  <p className="text-[#5C5A52] dark:text-[#A39F96]">
-                    <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
-                      {bookedCount} / {capacity}
-                    </span>{' '}
+                  <p className="text-[#52504A] dark:text-[#A39F96]">
+                    <motion.span
+                      key={`booked-${bookedCount}`}
+                      initial={prefersReduced ? false : { opacity: 0, y: 4, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+                      className="inline-block font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]"
+                    >
+                      {bookedCount}
+                    </motion.span>{' '}
+                    / <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">{capacity}</span>{' '}
                     booked ·{' '}
-                    <span className="font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                    <motion.span
+                      key={`left-${seatsLeft}`}
+                      initial={prefersReduced ? false : { opacity: 0, y: 4, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+                      className="inline-block font-mono-tabular font-semibold text-[#0F6E4A] dark:text-[#10B981]"
+                    >
                       {seatsLeft}
-                    </span>{' '}
+                    </motion.span>{' '}
                     {seatsLeft === 1 ? 'seat left' : 'seats left'}
                   </p>
                 )}
@@ -311,12 +348,12 @@ export default function BusCard({
             </>
           ) : (
             <div className="flex items-center justify-between gap-2.5">
-              <span className="font-mono-tabular text-[12.5px] font-semibold text-[#5C5A52] dark:text-[#B5B2A8] whitespace-nowrap">
+              <span className="font-mono-tabular text-[12.5px] font-semibold text-[#52504A] dark:text-[#B5B2A8] whitespace-nowrap">
                 {capacity} {capacity === 1 ? 'seat' : 'seats'}
               </span>
 
               {isFull ? (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 px-2.5 py-0.5 font-mono-tabular text-[11px] font-bold text-[#92400E] dark:text-[#F59E0B]">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FEF3E2] dark:bg-[#F59E0B]/15 border border-[#F5D399] dark:border-[#F59E0B]/40 px-2.5 py-0.5 font-mono-tabular text-[12px] font-bold text-[#92400E] dark:text-[#F59E0B]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B]"
@@ -324,7 +361,7 @@ export default function BusCard({
                   <span>Bus Full</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E8F5EE] dark:bg-[#10B981]/15 border border-[#CBE7D7] dark:border-[#10B981]/35 px-2.5 py-0.5 font-mono-tabular text-[12px] font-semibold text-[#0F6E4A] dark:text-[#10B981]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full bg-[#0F6E4A] dark:bg-[#10B981]"
@@ -348,7 +385,7 @@ export default function BusCard({
           <div className="font-mono-tabular text-[22px] font-bold tracking-tight text-[#141413] dark:text-[#F4F2EC] leading-none">
             {formatFare(bus.fare)}
           </div>
-          <div className="text-[12px] text-[#5C5A52] dark:text-[#A39F96] mt-1 whitespace-nowrap">
+          <div className="text-[12px] text-[#52504A] dark:text-[#A39F96] mt-1 whitespace-nowrap">
             per seat
           </div>
         </div>
@@ -365,10 +402,13 @@ export default function BusCard({
           <button
             type="button"
             onClick={() => onBook(bus, route)}
-            className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#272725] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] sm:text-[14px] px-4 sm:px-5 py-3 shadow-[0_1px_2px_rgba(20,20,19,0.12)] active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#171716] cursor-pointer"
+            className="group shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#272725] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[13.5px] sm:text-[14px] px-4 sm:px-5 py-3 shadow-[0_1px_2px_rgba(28,25,20,0.12)] active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#171716] cursor-pointer"
           >
             <span>Book Seat</span>
-            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <ArrowRight
+              className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </button>
         )}
       </div>

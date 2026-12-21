@@ -6,12 +6,12 @@
   --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-paper: #F6F5F0;
-  --color-paper-deep: #ECEAE3;
+  --color-paper: #FAF8F4;
+  --color-paper-deep: #EFECE3;
   --color-card: #FFFFFF;
-  --color-border: #E4E2DA;
+  --color-border: #E4E0D6;
   --color-ink: #141413;
-  --color-muted: #6B6860;
+  --color-muted: #52504A;
   --color-emerald: #0F6E4A;
   --color-emerald-soft: #E8F5EE;
   --color-amber: #D97706;
@@ -23,9 +23,10 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F6F5F0;
+    background-color: #FAF8F4;
     color: #141413;
     color-scheme: light;
+    scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -38,7 +39,7 @@
   body {
     margin: 0;
     min-height: 100svh;
-    background-color: #F6F5F0;
+    background-color: #FAF8F4;
     color: #141413;
   }
 
@@ -63,11 +64,42 @@
       overscroll-behavior: none;
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
 }
 
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Warm-tinted archival elevation matching paper & obsidian surfaces */
+.shadow-archival {
+  box-shadow:
+    0 1px 2px rgba(28, 25, 20, 0.04),
+    0 10px 28px -12px rgba(28, 25, 20, 0.08);
+}
+
+.dark .shadow-archival {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+.shadow-archival-hover {
+  box-shadow:
+    0 2px 6px rgba(28, 25, 20, 0.06),
+    0 16px 36px -14px rgba(28, 25, 20, 0.12);
+}
+
+.dark .shadow-archival-hover {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 18px 40px -12px rgba(0, 0, 0, 0.65);
 }
 
 /* Ticket perforated divider with semicircular side cutouts */
@@ -88,8 +120,8 @@
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background-color: #F6F5F0;
-  border: 1px solid #E4E2DA;
+  background-color: #FAF8F4;
+  border: 1px solid #E4E0D6;
   transform: translateY(-50%);
   z-index: 2;
 }
@@ -116,6 +148,33 @@
 
 .dark .ticket-divider-line {
   border-top-color: #2A2926;
+}
+
+/* Slow, pauseable editorial departure ticker */
+@keyframes tickerDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: tickerDrift 34s linear infinite;
+}
+
+.ticker-track:hover,
+.ticker-track[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
 }
 
 /* Hide scrollbars cleanly for horizontal pill strips */

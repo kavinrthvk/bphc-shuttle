@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Play, Video, X } from 'lucide-react'
+import { SPRING_MODAL, SPRING_SNAPPY } from '../lib/motion'
 
 function buildMediaTabs(photos = [], videoUrl = '') {
   const cleanPhotos = Array.isArray(photos) ? photos.filter(Boolean) : []
@@ -82,8 +84,11 @@ export default function PhotoLightbox({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[60] bg-[#0E0E0D]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-[60] bg-[#0E0E0D]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 overscroll-contain"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -102,20 +107,20 @@ export default function PhotoLightbox({
               </h2>
             )}
             {subtitle && (
-              <p className="text-[12px] text-[#9C9990] truncate mt-0.5">{subtitle}</p>
+              <p className="text-[12.5px] text-[#A39F96] truncate mt-0.5">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+            className="shrink-0 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F2EC] cursor-pointer"
             aria-label="Close media viewer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* 3-Tab Segmented Switcher */}
+        {/* 3-Tab Segmented Switcher with layoutId */}
         {tabs.length > 1 && (
           <div
             role="tablist"
@@ -132,18 +137,26 @@ export default function PhotoLightbox({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveTabId(tab.id)}
-                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-[#F4F2EC] text-[#141413] shadow-xs'
-                      : 'text-[#B8B5AC] hover:text-white'
+                  className={`relative flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F2EC] cursor-pointer ${
+                    active ? 'text-[#141413]' : 'text-[#B8B5AC] hover:text-white'
                   }`}
                 >
-                  {tab.type === 'video' ? (
-                    <Video className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                  {active && (
+                    <motion.span
+                      layoutId="media-lightbox-tab"
+                      transition={SPRING_SNAPPY}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-[#F4F2EC] shadow-xs"
+                    />
                   )}
-                  <span>{tab.label}</span>
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {tab.type === 'video' ? (
+                      <Video className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{tab.label}</span>
+                  </span>
                 </button>
               )
             })}
@@ -151,8 +164,11 @@ export default function PhotoLightbox({
         )}
       </div>
 
-      {/* Main Media Stage */}
-      <div
+      {/* Main Media Stage with Spring Expand */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_MODAL}
         className="relative flex-1 flex items-center justify-center my-4 max-w-4xl w-full mx-auto min-h-0"
         onClick={(e) => e.stopPropagation()}
       >
@@ -160,10 +176,10 @@ export default function PhotoLightbox({
           <button
             type="button"
             onClick={goPrev}
-            className="absolute left-0 sm:left-2 z-10 p-2.5 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/15 transition cursor-pointer"
+            className="absolute left-0 sm:left-2 z-10 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/15 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F2EC] cursor-pointer"
             aria-label="Previous media"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
         )}
 
@@ -176,20 +192,23 @@ export default function PhotoLightbox({
               controls
               playsInline
               preload="metadata"
-              className="w-full max-h-[66vh] rounded-2xl bg-black border border-white/10 shadow-2xl"
+              className="w-full max-h-[66svh] rounded-2xl bg-black border border-white/10 shadow-2xl"
             >
               Your browser does not support video playback.
             </video>
-            <p className="mt-2.5 text-[11.5px] font-mono-tabular text-[#9C9990]">
+            <p className="mt-2.5 text-[12px] font-mono-tabular text-[#A39F96]">
               Tap Play for the full bus walkthrough tour
             </p>
           </div>
         ) : (
-          <img
+          <motion.img
             key={current.src}
+            initial={{ opacity: 0.4, scale: 0.985 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.24 }}
             src={current.src}
             alt={`${title || 'Bus'} — ${current.label}`}
-            className="max-h-[68vh] max-w-full rounded-2xl object-contain border border-white/10 shadow-2xl select-none"
+            className="max-h-[68svh] max-w-full rounded-2xl object-contain border border-white/10 shadow-2xl select-none"
           />
         )}
 
@@ -197,13 +216,13 @@ export default function PhotoLightbox({
           <button
             type="button"
             onClick={goNext}
-            className="absolute right-0 sm:right-2 z-10 p-2.5 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/15 transition cursor-pointer"
+            className="absolute right-0 sm:right-2 z-10 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/15 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F2EC] cursor-pointer"
             aria-label="Next media"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-5 h-5" aria-hidden="true" />
           </button>
         )}
-      </div>
+      </motion.div>
 
       {/* Bottom Thumbnail Strip */}
       {tabs.length > 1 && (
@@ -218,12 +237,12 @@ export default function PhotoLightbox({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTabId(tab.id)}
-                className={`relative shrink-0 h-11 px-1.5 rounded-xl overflow-hidden border-2 transition cursor-pointer flex items-center gap-1.5 ${
+                className={`relative shrink-0 h-11 px-1.5 rounded-xl overflow-hidden border-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] cursor-pointer flex items-center gap-1.5 ${
                   tab.type === 'image' ? 'w-16 p-0' : 'bg-[#1C1C1A] px-3'
                 } ${
                   active
                     ? 'border-[#10B981] opacity-100'
-                    : 'border-white/15 opacity-60 hover:opacity-90'
+                    : 'border-white/15 opacity-65 hover:opacity-95'
                 }`}
                 aria-label={`View ${tab.label}`}
               >
@@ -232,16 +251,18 @@ export default function PhotoLightbox({
                     <img
                       src={tab.src}
                       alt={tab.label}
+                      width={64}
+                      height={44}
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute inset-x-0 bottom-0 bg-black/65 text-[9px] font-semibold text-white py-0.5 text-center leading-none">
+                    <span className="absolute inset-x-0 bottom-0 bg-black/70 text-[10px] font-semibold text-white py-0.5 text-center leading-none">
                       {tab.label}
                     </span>
                   </>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#F4F2EC] whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#F4F2EC] whitespace-nowrap">
                     <span className="w-5 h-5 rounded-full bg-[#10B981]/20 border border-[#10B981]/45 text-[#10B981] flex items-center justify-center">
-                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" aria-hidden="true" />
                     </span>
                     <span>Video</span>
                   </span>
@@ -251,6 +272,6 @@ export default function PhotoLightbox({
           })}
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }

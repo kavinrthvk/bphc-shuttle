@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
   ArrowLeft,
@@ -28,6 +29,7 @@ import {
   normalizeRouteDisplay,
 } from '../lib/format'
 import ThemeToggle from '../components/ThemeToggle'
+import { SPRING_SNAPPY } from '../lib/motion'
 import LiveBoardTab from '../components/admin/LiveBoardTab'
 import UtrQueueTab from '../components/admin/UtrQueueTab'
 import RefundsTab from '../components/admin/RefundsTab'
@@ -542,9 +544,9 @@ export default function AdminPage() {
   // Auth & Role Gate
   if (authLoading || (user && (adminLoading || roleLoading))) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] px-6 py-5 text-[14px] text-[#6B6860] dark:text-[#9C9990] font-medium">
-          Verifying organizer credentials...
+      <div className="min-h-svh bg-[#FAF8F4] dark:bg-[#0E0E0D] flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E0D6] dark:border-[#2A2926] shadow-archival px-6 py-5 text-[14px] text-[#52504A] dark:text-[#A39F96] font-medium">
+          Verifying organizer credentials…
         </div>
       </div>
     )
@@ -552,28 +554,31 @@ export default function AdminPage() {
 
   if (!user) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex flex-col">
+      <div className="min-h-svh bg-[#FAF8F4] dark:bg-[#0E0E0D] flex flex-col">
         <header className="bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926] px-4 h-14 flex items-center justify-between">
           <span className="font-extrabold tracking-tight text-[16px]">BPHC ADMIN</span>
           <div className="flex items-center gap-2.5">
             <ThemeToggle variant="admin" className="!p-1.5" />
-            <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
+            <Link
+              to="/"
+              className="whitespace-nowrap text-[12.5px] text-white/80 hover:text-white rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
               ← Student View
             </Link>
           </div>
         </header>
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-6 text-center space-y-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E0D6] dark:border-[#2A2926] shadow-archival p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-[#141413] dark:bg-[#22211F] text-[#34D399] dark:text-[#10B981] mx-auto flex items-center justify-center">
-              <Shield className="w-6 h-6" />
+              <Shield className="w-6 h-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+              <h1 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC]">
                 Organizer Admin Portal
               </h1>
-              <p className="text-[13.5px] text-[#6B6860] dark:text-[#9C9990] mt-1">
+              <p className="text-[13.5px] text-[#52504A] dark:text-[#A39F96] mt-1">
                 Sign in with an authorized{' '}
-                <span className="font-mono-tabular text-[#141413] dark:text-[#F4F2EC]">
+                <span className="font-mono-tabular whitespace-nowrap text-[#141413] dark:text-[#F4F2EC]">
                   @hyderabad.bits-pilani.ac.in
                 </span>{' '}
                 organizer account.
@@ -582,7 +587,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => signInWithBitsGoogle('/admin')}
-              className="w-full rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] py-3 transition cursor-pointer"
+              className="w-full whitespace-nowrap rounded-xl bg-[#141413] dark:bg-[#F4F2EC] hover:bg-[#262624] dark:hover:bg-[#E7E4DC] text-white dark:text-[#141413] font-semibold text-[14px] py-3 active:scale-[0.98] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] focus-visible:ring-offset-2 cursor-pointer"
             >
               Sign in with BITS Google
             </button>
@@ -594,26 +599,29 @@ export default function AdminPage() {
 
   if (!role) {
     return (
-      <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] flex flex-col">
+      <div className="min-h-svh bg-[#FAF8F4] dark:bg-[#0E0E0D] flex flex-col">
         <header className="bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926] px-4 h-14 flex items-center justify-between">
           <span className="font-extrabold tracking-tight text-[16px]">BPHC ADMIN</span>
           <div className="flex items-center gap-2.5">
             <ThemeToggle variant="admin" className="!p-1.5" />
-            <Link to="/" className="text-[12.5px] text-white/75 hover:text-white">
+            <Link
+              to="/"
+              className="whitespace-nowrap text-[12.5px] text-white/80 hover:text-white rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
               ← Student View
             </Link>
           </div>
         </header>
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E2DA] dark:border-[#2A2926] p-6 text-center space-y-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#171716] rounded-2xl border border-[#E4E0D6] dark:border-[#2A2926] shadow-archival p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-[#FDECEC] dark:bg-[#C93B3B]/15 border border-[#F2C2C2] dark:border-[#C93B3B]/40 text-[#C93B3B] dark:text-[#FCA5A5] mx-auto flex items-center justify-center">
-              <ShieldAlert className="w-6 h-6" />
+              <ShieldAlert className="w-6 h-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-[18px] font-bold text-[#141413] dark:text-[#F4F2EC]">
+              <h1 className="text-[19px] font-bold text-[#141413] dark:text-[#F4F2EC]">
                 Access Restricted
               </h1>
-              <p className="text-[13.5px] text-[#6B6860] dark:text-[#9C9990] mt-1.5 leading-relaxed">
+              <p className="text-[13.5px] text-[#52504A] dark:text-[#A39F96] mt-1.5 leading-relaxed">
                 <span className="font-mono-tabular font-semibold text-[#141413] dark:text-[#F4F2EC]">
                   {user.email}
                 </span>{' '}
@@ -623,15 +631,15 @@ export default function AdminPage() {
             </div>
             <div className="flex flex-col gap-2">
               <Link
-                to="/"
-                className="w-full rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] font-semibold text-[13.5px] py-2.5"
+                to="/book"
+                className="w-full whitespace-nowrap rounded-xl bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] font-semibold text-[13.5px] py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
               >
                 Back to Shuttle Booking
               </Link>
               <button
                 type="button"
                 onClick={signOut}
-                className="w-full rounded-xl border border-[#E4E2DA] dark:border-[#2A2926] bg-[#F6F5F0] dark:bg-[#1E1E1C] text-[#5C5A52] dark:text-[#9C9990] font-semibold text-[13px] py-2 cursor-pointer"
+                className="w-full whitespace-nowrap rounded-xl border border-[#E4E0D6] dark:border-[#2A2926] bg-[#FAF8F4] dark:bg-[#1E1E1C] text-[#52504A] dark:text-[#A39F96] font-semibold text-[13px] py-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC]"
               >
                 Sign out
               </button>
@@ -652,8 +660,8 @@ export default function AdminPage() {
       : 'max-w-3xl'
 
   return (
-    <div className="min-h-dvh bg-[#F6F5F0] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
-      {/* Dark Charcoal Header matching Mockup #2 right + Role Badge + Theme Toggle */}
+    <div className="min-h-svh bg-[#FAF8F4] dark:bg-[#0E0E0D] text-[#141413] dark:text-[#F4F2EC] flex flex-col">
+      {/* Dark Charcoal Header + Role Badge + Theme Toggle */}
       <header className="sticky top-0 z-30 bg-[#141413] text-white border-b border-white/10 dark:border-[#2A2926]">
         <div
           className={`${containerWidthClass} mx-auto px-4 h-14 flex items-center justify-between gap-2 transition-[max-width] duration-200`}
@@ -661,17 +669,17 @@ export default function AdminPage() {
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <Link
               to="/"
-              className="p-1.5 -ml-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition"
+              className="p-1.5 -ml-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               aria-label="Back to student booking"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             </Link>
             <h1 className="text-[15.5px] sm:text-[17px] font-extrabold tracking-wide uppercase truncate">
               BPHC ADMIN
             </h1>
             <span
               id="admin-role-badge"
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono-tabular text-[10.5px] font-bold tracking-[0.06em] ${roleBadge.className}`}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-tabular text-[12px] font-bold tracking-[0.06em] ${roleBadge.className}`}
             >
               {roleBadge.label}
             </span>
@@ -682,21 +690,22 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => fetchAll({ silent: true })}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1 text-[12px] font-semibold text-white transition cursor-pointer"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1 text-[12px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 cursor-pointer"
               title="Refresh live data"
             >
-              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" aria-hidden="true" />
               <span>Live</span>
               <RefreshCw
                 className={`w-3 h-3 text-white/70 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
               />
             </button>
           </div>
         </div>
 
-        {/* Role-Filtered Tab Bar */}
+        {/* Role-Filtered Tab Bar with Framer Motion layoutId sliding pill */}
         {visibleTabs.length > 1 ? (
-          <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
+          <div className="bg-[#FAF8F4] dark:bg-[#171716] border-t border-[#E4E0D6] dark:border-[#2A2926] border-b border-[#E4E0D6] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
             <nav
               aria-label="Admin sections"
               className={`${containerWidthClass} mx-auto px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar transition-[max-width] duration-200`}
@@ -720,6 +729,7 @@ export default function AdminPage() {
                     key={tab.id}
                     id={`admin-tab-${tab.id}`}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => {
                       if (tab.id === 'utr' && effectiveTab !== 'utr') {
                         setUtrNav((prev) =>
@@ -730,24 +740,33 @@ export default function AdminPage() {
                       }
                       setActiveTab(tab.id)
                     }}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition cursor-pointer ${
+                    className={`relative shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#F4F2EC] cursor-pointer ${
                       active
-                        ? 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413] shadow-xs'
-                        : 'bg-white dark:bg-[#1E1E1C] border border-[#E4E2DA] dark:border-[#2A2926] text-[#5C5A52] dark:text-[#9C9990] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
+                        ? 'text-white dark:text-[#141413]'
+                        : 'bg-white dark:bg-[#1E1E1C] border border-[#E4E0D6] dark:border-[#2A2926] text-[#52504A] dark:text-[#A39F96] hover:text-[#141413] dark:hover:text-[#F4F2EC]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{role !== 'owner' && tab.opsLabel ? tab.opsLabel : tab.label}</span>
+                    {active && (
+                      <motion.span
+                        layoutId="admin-active-tab"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-full bg-[#141413] dark:bg-[#F4F2EC] shadow-xs"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="relative z-10">
+                      {role !== 'owner' && tab.opsLabel ? tab.opsLabel : tab.label}
+                    </span>
                     {badge !== null && (
                       <span
-                        className={`font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
+                        className={`relative z-10 font-mono-tabular text-[12px] font-bold px-1.5 rounded-full ${
                           active
                             ? 'bg-white/20 dark:bg-[#141413]/15 text-white dark:text-[#141413]'
                             : tab.id === 'utr' ||
                                 tab.id === 'refunds' ||
                                 tab.id === 'group_requests'
-                              ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#F59E0B]'
-                              : 'bg-[#ECEAE3] dark:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC]'
+                              ? 'bg-[#FEF3E2] dark:bg-[#F59E0B]/20 text-[#92400E] dark:text-[#F59E0B]'
+                              : 'bg-[#ECE9E1] dark:bg-[#2A2926] text-[#141413] dark:text-[#F4F2EC]'
                         }`}
                       >
                         {badge}
@@ -759,15 +778,15 @@ export default function AdminPage() {
             </nav>
           </div>
         ) : (
-          <div className="bg-[#FAF9F5] dark:bg-[#171716] border-t border-[#E4E2DA] dark:border-[#2A2926] border-b border-[#E4E2DA] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
+          <div className="bg-[#FAF8F4] dark:bg-[#171716] border-t border-[#E4E0D6] dark:border-[#2A2926] border-b border-[#E4E0D6] dark:border-[#2A2926] text-[#141413] dark:text-[#F4F2EC]">
             <div
               className={`${containerWidthClass} mx-auto px-4 py-2 flex items-center justify-between text-[12.5px]`}
             >
               <span className="inline-flex items-center gap-1.5 font-bold text-[#141413] dark:text-[#F4F2EC]">
-                <ClipboardCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" />
+                <ClipboardCheck className="w-4 h-4 text-[#0F6E4A] dark:text-[#10B981]" aria-hidden="true" />
                 <span>Main Gate Check-In</span>
               </span>
-              <span className="font-mono-tabular text-[11.5px] text-[#6B6860] dark:text-[#9C9990] truncate max-w-[55%]">
+              <span className="font-mono-tabular text-[12px] text-[#52504A] dark:text-[#A39F96] truncate max-w-[55%]">
                 {user.email}
               </span>
             </div>
@@ -775,18 +794,25 @@ export default function AdminPage() {
         )}
       </header>
 
-      {/* Bottom Notification Stack (Toast + Post-Duplicate Email Prompt) */}
-      {(toast || waitlistNotifyPrompt) && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md flex flex-col gap-2 pointer-events-none">
+      {/* Bottom Notification Stack (Spring Toast + Post-Duplicate Email Prompt) */}
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md flex flex-col gap-2 pointer-events-none">
+        <AnimatePresence>
           {waitlistNotifyPrompt && (
-            <div className="pointer-events-auto rounded-2xl bg-[#141413] dark:bg-[#171716] text-white dark:text-[#F4F2EC] border border-white/15 dark:border-[#2A2926] px-4 py-3.5 shadow-2xl flex items-start sm:items-center justify-between gap-3">
+            <motion.div
+              key="admin-waitlist-prompt"
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className="pointer-events-auto rounded-2xl bg-[#141413] dark:bg-[#171716] text-white dark:text-[#F4F2EC] border border-white/15 dark:border-[#2A2926] px-4 py-3.5 shadow-2xl flex items-start sm:items-center justify-between gap-3"
+            >
               <div className="flex items-start gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#0F6E4A]/30 dark:bg-[#10B981]/20 border border-[#10B981]/40 text-[#34D399] dark:text-[#10B981] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                  <Mail className="w-4 h-4" />
+                  <Mail className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <p className="text-[13px] font-semibold leading-snug">
-                  {waitlistNotifyPrompt.newBusLabel || `Bus #${waitlistNotifyPrompt.newBusNumber}`} added! Notify{' '}
-                  {waitlistNotifyPrompt.unnotifiedCount} waitlisted student
+                  {waitlistNotifyPrompt.newBusLabel || `Bus #${waitlistNotifyPrompt.newBusNumber}`}{' '}
+                  added! Notify {waitlistNotifyPrompt.unnotifiedCount} waitlisted student
                   {waitlistNotifyPrompt.unnotifiedCount === 1 ? '' : 's'} by email?
                 </p>
               </div>
@@ -800,12 +826,12 @@ export default function AdminPage() {
                       newBusLabel: waitlistNotifyPrompt.newBusLabel,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-bold text-[12px] px-3 py-2 transition cursor-pointer disabled:opacity-65"
+                  className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-[#0F6E4A] dark:bg-[#10B981] hover:bg-[#0B5A3C] dark:hover:bg-[#059669] text-white dark:text-[#0E0E0D] font-bold text-[12px] px-3 py-2 transition-colors cursor-pointer disabled:opacity-65"
                 >
                   {emailingBusId === waitlistNotifyPrompt.bus.id ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Sending...</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      <span>Sending…</span>
                     </>
                   ) : (
                     <span>Send Emails</span>
@@ -814,33 +840,40 @@ export default function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setWaitlistNotifyPrompt(null)}
-                  className="p-1.5 rounded-lg text-white/65 dark:text-[#9C9990] hover:text-white dark:hover:text-[#F4F2EC] hover:bg-white/10 transition cursor-pointer"
+                  className="p-1.5 rounded-lg text-white/65 dark:text-[#A39F96] hover:text-white dark:hover:text-[#F4F2EC] hover:bg-white/10 transition-colors cursor-pointer"
                   aria-label="Dismiss prompt"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {toast && (
-            <div
-              className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xl flex items-center gap-2 ${
+            <motion.div
+              key={`admin-toast-${toast.msg}`}
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className={`pointer-events-auto rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xl flex items-center gap-2 ${
                 toast.kind === 'error'
                   ? 'bg-[#C93B3B] text-white'
                   : 'bg-[#141413] dark:bg-[#F4F2EC] text-white dark:text-[#141413]'
               }`}
             >
               {toast.kind === 'error' ? (
-                <AlertCircle className="w-4 h-4 shrink-0" />
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0" />
+                <Check className="w-4 h-4 text-[#34D399] dark:text-[#0F6E4A] shrink-0" aria-hidden="true" />
               )}
               <span>{toast.msg}</span>
-            </div>
+            </motion.div>
           )}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
 
       <main
         className={`flex-1 ${containerWidthClass} w-full mx-auto px-4 ${
@@ -848,20 +881,22 @@ export default function AdminPage() {
         } transition-[max-width] duration-200`}
       >
         {loading ? (
-          <div className="space-y-3 animate-pulse">
+          <div className="space-y-3" aria-busy="true" aria-label="Loading admin data">
             {isLiveBoard ? (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                  <div className="h-16 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="h-16 rounded-xl skeleton-shimmer border border-[#E4E0D6] dark:border-[#2A2926]"
+                    />
+                  ))}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                     <div
                       key={i}
-                      className="h-36 rounded-xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]"
+                      className="h-36 rounded-xl skeleton-shimmer border border-[#E4E0D6] dark:border-[#2A2926]"
                     />
                   ))}
                 </div>
@@ -870,12 +905,15 @@ export default function AdminPage() {
               <>
                 {role !== 'gate' && (
                   <div className="grid grid-cols-3 gap-2.5">
-                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
-                    <div className="h-20 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                    {[0, 1, 2].map((i) => (
+                      <div
+                        key={i}
+                        className="h-20 rounded-2xl skeleton-shimmer border border-[#E4E0D6] dark:border-[#2A2926]"
+                      />
+                    ))}
                   </div>
                 )}
-                <div className="h-44 rounded-2xl bg-white dark:bg-[#171716] border border-[#E4E2DA] dark:border-[#2A2926]" />
+                <div className="h-44 rounded-2xl skeleton-shimmer border border-[#E4E0D6] dark:border-[#2A2926]" />
               </>
             )}
           </div>
