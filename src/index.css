@@ -15,25 +15,23 @@
   --color-muted: #52504A;
   --color-emerald: #0F6E4A;
   --color-emerald-soft: #E8F5EE;
-  --color-amber: #D97706;
-  --color-amber-soft: #FEF3E2;
   --color-danger: #C93B3B;
   --color-danger-soft: #FDECEC;
 }
 
 :root {
-  --wl-bg: #0C0C0B;
-  --wl-bg-elevated: #121210;
-  --wl-surface: #161614;
-  --wl-surface-raised: #1C1B18;
-  --wl-ink: #F5F1E8;
-  --wl-ink-secondary: #B4AEA2;
-  --wl-ink-muted: #847E74;
-  --wl-hairline: rgba(245, 241, 232, 0.12);
-  --wl-hairline-strong: rgba(245, 241, 232, 0.22);
-  --wl-accent: #C8A97E;
-  --wl-accent-rgb: 200, 169, 126;
-  --wl-accent-ink: #0C0C0B;
+  --wl-bg: #0B0B0C;
+  --wl-bg-elevated: #121214;
+  --wl-surface: rgba(14, 14, 15, 0.62);
+  --wl-surface-raised: #18181B;
+  --wl-ink: #F7F5F0;
+  --wl-ink-secondary: #B8B5AE;
+  --wl-ink-muted: #86847E;
+  --wl-hairline: rgba(255, 255, 255, 0.11);
+  --wl-hairline-strong: rgba(255, 255, 255, 0.22);
+  --wl-accent: #F7F5F0;
+  --wl-accent-rgb: 247, 245, 240;
+  --wl-accent-ink: #111111;
 }
 
 .font-editorial {
@@ -91,8 +89,8 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #0D100E;
-    color: #F5F1E8;
+    background-color: #0B0B0C;
+    color: #F7F5F0;
     color-scheme: dark;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
@@ -101,8 +99,8 @@
   body {
     margin: 0;
     min-height: 100svh;
-    background-color: #0D100E;
-    color: #F5F1E8;
+    background-color: #0B0B0C;
+    color: #F7F5F0;
   }
 
   a,

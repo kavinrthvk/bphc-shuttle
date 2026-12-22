@@ -179,10 +179,10 @@ export default function AdminRefundsTab({ role, onToast }) {
 
       {!isOwner && (
         <div
-          className="rounded-[6px] px-4 py-3 flex items-center gap-2.5 text-[12.5px] text-[#E6CFA8]"
+          className="rounded-[6px] px-4 py-3 flex items-center gap-2.5 text-[12.5px] text-[#E5E7EB]"
           style={{
-            backgroundColor: 'rgba(200, 169, 126, 0.1)',
-            border: '1px solid rgba(200, 169, 126, 0.3)',
+            backgroundColor: 'rgba(255, 255, 255, 0.06)',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
           }}
         >
           <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -375,9 +375,9 @@ export default function AdminRefundsTab({ role, onToast }) {
                       style={
                         b.refund_email_sent_at
                           ? {
-                              backgroundColor: 'rgba(200, 169, 126, 0.14)',
-                              border: `1px solid ${accent.hex}`,
-                              color: '#F5F1E8',
+                              backgroundColor: 'rgba(126, 200, 160, 0.14)',
+                              border: '1px solid rgba(126, 200, 160, 0.35)',
+                              color: '#B6E5CB',
                             }
                           : {
                               backgroundColor: skin.pageBg,

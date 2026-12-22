@@ -91,13 +91,14 @@ export default function BrandCustomizerDrawer({ open, onClose }) {
             initial={prefersReduced ? { opacity: 0 } : { x: '100%' }}
             animate={{ x: 0, opacity: 1 }}
             exit={prefersReduced ? { opacity: 0 } : { x: '100%' }}
-            transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+            transition={
+              prefersReduced
+                ? { duration: 0.15 }
+                : { type: 'spring', stiffness: 300, damping: 32 }
+            }
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] h-full flex flex-col text-[#F5F1E8] shadow-[0_0_70px_rgba(0,0,0,0.88)]"
-            style={{
-              backgroundColor: skin.surfaceBg,
-              borderLeft: `1px solid ${skin.hairlineStrong}`,
-            }}
+            className="w-full max-w-[440px] h-full flex flex-col text-[#F7F5F0] shadow-[0_0_70px_rgba(0,0,0,0.88)] border-l border-white/[0.11] backdrop-blur-[20px]"
+            style={{ backgroundColor: skin.surfaceBg }}
           >
             {/* Header */}
             <div

@@ -44,9 +44,9 @@ const STATUS_STYLES = {
   },
   pending: {
     label: 'Pending',
-    bg: 'rgba(200, 169, 126, 0.14)',
-    color: '#E6CFA8',
-    border: 'rgba(200, 169, 126, 0.34)',
+    bg: 'rgba(255, 255, 255, 0.09)',
+    color: '#E5E7EB',
+    border: 'rgba(255, 255, 255, 0.22)',
   },
   flagged: {
     label: 'Flagged',
@@ -400,7 +400,9 @@ export default function DemoAdminPage() {
                 : effectiveTab === 'overview'
                   ? 'Operations Overview'
                   : effectiveTab === 'bookings'
-                    ? 'Bookings & Payment Verification'
+                    ? preset.paymentRequired
+                      ? 'Bookings & Payment Verification'
+                      : 'Guest Shuttle RSVPs'
                     : effectiveTab === 'fleet'
                       ? 'Fleet & Departures'
                       : effectiveTab === 'refunds'
@@ -466,9 +468,9 @@ export default function DemoAdminPage() {
                 style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
               >
                 <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
-                  Pending Proofs
+                  {preset.paymentRequired ? 'Pending Proofs' : 'Pending RSVPs'}
                 </p>
-                <p className="font-mono-tabular text-[24px] font-semibold text-[#E6CFA8] mt-1">
+                <p className="font-mono-tabular text-[24px] font-semibold text-[#F7F5F0] mt-1">
                   {kpis.pendingCount}
                 </p>
                 <p className="font-mono-tabular text-[11.5px] text-[#F0B69F] mt-1">
@@ -617,7 +619,7 @@ export default function DemoAdminPage() {
                         <span>Boarded: {trip.boardedSeats}</span>
                         <span className="flex items-center gap-2">
                           {pendingForTrip > 0 && (
-                            <span className="text-[#E6CFA8]">{pendingForTrip} pending</span>
+                            <span className="text-[#D4D4D8]">{pendingForTrip} pending</span>
                           )}
                           {flaggedForTrip > 0 && (
                             <span className="text-[#F0B69F]">{flaggedForTrip} flagged</span>
@@ -892,10 +894,10 @@ export default function DemoAdminPage() {
             className="fixed bottom-5 right-5 z-50 max-w-[400px] rounded-[6px] backdrop-blur-xl px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.75)] flex items-center gap-2.5 text-[13px] text-[#F5F1E8]"
             style={{
               backgroundColor: skin.glassBarBg,
-              border: `1px solid ${accent.hex}`,
+              border: '1px solid rgba(255, 255, 255, 0.22)',
             }}
           >
-            <Check className="w-4 h-4 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+            <Check className="w-4 h-4 shrink-0 text-[#F7F5F0]" aria-hidden="true" />
             <span>{toast}</span>
           </motion.div>
         )}

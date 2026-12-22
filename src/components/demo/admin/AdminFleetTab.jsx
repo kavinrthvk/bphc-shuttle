@@ -129,8 +129,8 @@ export default function AdminFleetTab({ role, onToast, onSwitchToRefunds }) {
                 style={{
                   backgroundColor: showLiveSeatCount
                     ? 'rgba(126,200,160,0.14)'
-                    : 'rgba(200,169,126,0.14)',
-                  color: showLiveSeatCount ? '#B6E5CB' : '#E6CFA8',
+                    : 'rgba(255, 255, 255, 0.09)',
+                  color: showLiveSeatCount ? '#B6E5CB' : '#E5E7EB',
                 }}
               >
                 {showLiveSeatCount ? 'Visible on /' : 'Hidden on /'}
@@ -154,7 +154,7 @@ export default function AdminFleetTab({ role, onToast, onSwitchToRefunds }) {
             className="whitespace-nowrap inline-flex items-center gap-2.5 rounded-[6px] px-3.5 py-2.5 text-[12.5px] font-medium text-[#F5F1E8] transition-colors cursor-pointer"
             style={{
               backgroundColor: skin.pageBg,
-              border: `1px solid ${showLiveSeatCount ? accent.hex : skin.hairlineStrong}`,
+              border: '1px solid rgba(255, 255, 255, 0.22)',
             }}
           >
             <span

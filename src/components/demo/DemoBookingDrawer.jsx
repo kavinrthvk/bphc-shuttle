@@ -220,14 +220,14 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
         initial={prefersReduced ? { opacity: 0 } : { x: '100%' }}
         animate={{ x: 0, opacity: 1 }}
         exit={prefersReduced ? { opacity: 0 } : { x: '100%' }}
-        transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
+        transition={
+          prefersReduced
+            ? { duration: 0.15 }
+            : { type: 'spring', stiffness: 300, damping: 32 }
+        }
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-[500px] max-h-[94svh] sm:max-h-none sm:h-full rounded-t-[8px] sm:rounded-none flex flex-col text-[#F5F1E8] shadow-[0_0_80px_rgba(0,0,0,0.92)] overflow-hidden"
-        style={{
-          backgroundColor: skin.surfaceBg,
-          borderLeft: `1px solid ${skin.hairlineStrong}`,
-          borderTop: `1px solid ${skin.hairlineStrong}`,
-        }}
+        className="w-full sm:max-w-[500px] max-h-[94svh] sm:max-h-none sm:h-full rounded-t-[8px] sm:rounded-none flex flex-col text-[#F7F5F0] shadow-[0_0_80px_rgba(0,0,0,0.92)] overflow-hidden border-l border-t border-white/[0.11] backdrop-blur-[20px]"
+        style={{ backgroundColor: skin.surfaceBg }}
       >
         {/* Header */}
         <div

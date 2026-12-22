@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
+  ACCENT_TINTS,
   COACH_GALLERY_OPTIONS,
+  DEFAULT_BRAND,
   DEMO_PRESETS,
   DEMO_STORAGE_KEY,
   PRESET_ORDER,
@@ -28,7 +30,7 @@ function readStoredState() {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY)
     if (!raw) return createInitialDemoState(urlPreset || 'treks')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 3) {
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 4) {
       return createInitialDemoState(urlPreset || 'treks')
     }
 
@@ -56,14 +58,19 @@ function readStoredState() {
       }
     }
 
+    const rawAccentId = parsed.brand?.accentId
+    const safeAccentId = ACCENT_TINTS.some((t) => t.id === rawAccentId)
+      ? rawAccentId
+      : DEFAULT_BRAND.accentId
+
     return {
-      version: 3,
+      version: 4,
       brand: {
         name: String(parsed.brand?.name || base.brand.name).slice(0, 32),
         tagline: String(parsed.brand?.tagline || base.brand.tagline).slice(0, 72),
         logoInitials: String(parsed.brand?.logoInitials || '').slice(0, 3),
         logoImage: typeof parsed.brand?.logoImage === 'string' ? parsed.brand.logoImage : '',
-        accentId: parsed.brand?.accentId || base.brand.accentId,
+        accentId: safeAccentId,
       },
       activePresetId,
       tripsByPreset,

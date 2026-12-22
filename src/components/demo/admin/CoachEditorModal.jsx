@@ -394,15 +394,14 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
                     className="rounded-[6px] overflow-hidden text-left transition-colors cursor-pointer"
                     style={{
                       backgroundColor: skin.pageBg,
-                      border: `1px solid ${selected ? accent.hex : skin.hairline}`,
+                      border: `1px solid ${selected ? 'rgba(255, 255, 255, 0.45)' : skin.hairline}`,
                     }}
                   >
                     <div className="relative aspect-[16/10] bg-black">
                       <img src={opt.interior} alt={opt.label} className="w-full h-full object-cover" />
                       {selected && (
                         <span
-                          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center"
-                          style={{ backgroundColor: accent.hex, color: accent.ink }}
+                          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center bg-[#F7F5F0] text-[#111111]"
                         >
                           <Check className="w-3 h-3" aria-hidden="true" />
                         </span>
@@ -428,7 +427,7 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
                 type="checkbox"
                 checked={showLiveCount}
                 onChange={(e) => setShowLiveCount(e.target.checked)}
-                className="accent-[#C8A97E] w-4 h-4 cursor-pointer"
+                className="accent-[#F7F5F0] w-4 h-4 cursor-pointer"
               />
             </label>
 
@@ -441,7 +440,7 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
                 type="checkbox"
                 checked={bookingsOpen}
                 onChange={(e) => setBookingsOpen(e.target.checked)}
-                className="accent-[#C8A97E] w-4 h-4 cursor-pointer"
+                className="accent-[#F7F5F0] w-4 h-4 cursor-pointer"
               />
             </label>
           </div>

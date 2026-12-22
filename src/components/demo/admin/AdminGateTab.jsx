@@ -279,13 +279,13 @@ export default function AdminGateTab({ onToast }) {
                 scanFeedback.tone === 'success'
                   ? 'rgba(22, 101, 52, 0.28)'
                   : scanFeedback.tone === 'warn'
-                    ? 'rgba(200, 169, 126, 0.16)'
+                    ? 'rgba(255, 255, 255, 0.09)'
                     : 'rgba(220, 38, 38, 0.18)',
               border: `1px solid ${
                 scanFeedback.tone === 'success'
                   ? 'rgba(126, 200, 160, 0.45)'
                   : scanFeedback.tone === 'warn'
-                    ? 'rgba(200, 169, 126, 0.45)'
+                    ? 'rgba(255, 255, 255, 0.28)'
                     : 'rgba(248, 113, 113, 0.48)'
               }`,
             }}
@@ -293,7 +293,7 @@ export default function AdminGateTab({ onToast }) {
             {scanFeedback.tone === 'success' ? (
               <CheckCircle2 className="w-5 h-5 text-[#7EC8A0] shrink-0 mt-0.5" aria-hidden="true" />
             ) : scanFeedback.tone === 'warn' ? (
-              <AlertTriangle className="w-5 h-5 text-[#E6CFA8] shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertTriangle className="w-5 h-5 text-white/90 shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
               <ShieldAlert className="w-5 h-5 text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
             )}

@@ -1,6 +1,5 @@
 export default function BrandMark({
   brand,
-  accent,
   size = 'md',
 }) {
   const dims =
@@ -25,10 +24,7 @@ export default function BrandMark({
 
   if (brand?.logoImage) {
     return (
-      <span
-        className={`${dims} rounded-[4px] overflow-hidden border shrink-0 flex items-center justify-center bg-black/30`}
-        style={{ borderColor: `rgba(${accent.rgb}, 0.45)` }}
-      >
+      <span className={`${dims} rounded-[4px] overflow-hidden border border-white/15 shrink-0 flex items-center justify-center bg-black/30`}>
         <img
           src={brand.logoImage}
           alt={`${brand.name || 'Brand'} logo`}
@@ -42,12 +38,7 @@ export default function BrandMark({
     <span
       aria-hidden="true"
       translate="no"
-      className={`${dims} rounded-[4px] border shrink-0 flex items-center justify-center font-mono-tabular font-semibold tracking-[0.04em]`}
-      style={{
-        borderColor: `rgba(${accent.rgb}, 0.52)`,
-        color: accent.hex,
-        backgroundColor: `rgba(${accent.rgb}, 0.08)`,
-      }}
+      className={`${dims} rounded-[4px] border border-white/15 bg-white/[0.06] text-[#F7F5F0] shrink-0 flex items-center justify-center font-mono-tabular font-semibold tracking-[0.04em]`}
     >
       {initials}
     </span>

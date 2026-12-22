@@ -14,9 +14,9 @@ export default function RollingNumber({ value, className = '' }) {
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={display}
-          initial={{ y: 12, opacity: 0 }}
+          initial={{ y: 14, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -12, opacity: 0 }}
+          exit={{ y: -14, opacity: 0 }}
           transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
           className="inline-block"
         >
