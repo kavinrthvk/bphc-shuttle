@@ -1,64 +1,65 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  AlertTriangle,
   ArrowLeft,
+  BusFront,
   Check,
-  ClipboardCheck,
-  Download,
+  ClipboardList,
   Eye,
+  FileSpreadsheet,
   Flag,
+  LayoutGrid,
+  Phone,
   QrCode,
   RotateCcw,
   Search,
+  Shield,
   SlidersHorizontal,
-  Undo2,
-  Users,
-  X,
+  UserPlus,
 } from 'lucide-react'
-import { DEMO_PRESETS, PRESET_ORDER, formatINR } from '../data/demoPresets'
+import { PRESET_ORDER, formatINR } from '../data/demoPresets'
 import { useDemo } from '../context/DemoContext'
-import { EASE_EDITORIAL, SPRING_SNAPPY } from '../lib/motion'
+import BrandMark from '../components/demo/BrandMark'
 import BrandCustomizerDrawer from '../components/demo/BrandCustomizerDrawer'
+import ManualBookingModal from '../components/demo/admin/ManualBookingModal'
+import ProofVerificationModal from '../components/demo/admin/ProofVerificationModal'
+import AdminFleetTab from '../components/demo/admin/AdminFleetTab'
+import AdminRefundsTab from '../components/demo/admin/AdminRefundsTab'
+import AdminGateTab from '../components/demo/admin/AdminGateTab'
+import AdminManifestTab from '../components/demo/admin/AdminManifestTab'
 
-const STATUS_BADGE = {
+const ROLES = [
+  { id: 'owner', label: 'Owner' },
+  { id: 'ops', label: 'Ops' },
+  { id: 'gate', label: 'Gate' },
+]
+
+const STATUS_STYLES = {
   approved: {
     label: 'Approved',
+    bg: 'rgba(126, 200, 160, 0.14)',
     color: '#B6E5CB',
-    dot: '#7EC8A0',
     border: 'rgba(126, 200, 160, 0.3)',
-    bg: 'rgba(126, 200, 160, 0.08)',
   },
   pending: {
     label: 'Pending',
+    bg: 'rgba(200, 169, 126, 0.14)',
     color: '#E6CFA8',
-    dot: '#C8A97E',
-    border: 'rgba(200, 169, 126, 0.32)',
-    bg: 'rgba(200, 169, 126, 0.09)',
+    border: 'rgba(200, 169, 126, 0.34)',
   },
   flagged: {
     label: 'Flagged',
+    bg: 'rgba(217, 138, 108, 0.16)',
     color: '#F0B69F',
-    dot: '#D98A6C',
-    border: 'rgba(217, 138, 108, 0.36)',
-    bg: 'rgba(217, 138, 108, 0.1)',
+    border: 'rgba(217, 138, 108, 0.4)',
   },
   refunded: {
     label: 'Refunded',
+    bg: 'rgba(245, 241, 232, 0.08)',
     color: '#B4AEA2',
-    dot: '#847E74',
-    border: 'rgba(245, 241, 232, 0.16)',
-    bg: 'rgba(245, 241, 232, 0.05)',
+    border: 'rgba(245, 241, 232, 0.2)',
   },
-}
-
-function escapeCsvCell(val) {
-  const s = String(val ?? '')
-  if (/[",\n\r]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`
-  }
-  return s
 }
 
 export default function DemoAdminPage() {
@@ -67,880 +68,788 @@ export default function DemoAdminPage() {
     accent,
     activePresetId,
     preset,
+    skin,
     trips,
     bookings,
     setActivePreset,
-    updateBookingStatus,
-    toggleBoarded,
     resetDemo,
   } = useDemo()
-  const prefersReduced = useReducedMotion()
 
-  const [activeView, setActiveView] = useState('manifest') // 'manifest' | 'gate'
-  const [selectedTripId, setSelectedTripId] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [reviewBookingId, setReviewBookingId] = useState('')
-  const [reviewNote, setReviewNote] = useState('')
-  const [gateCodeInput, setGateCodeInput] = useState('')
-  const [scanResult, setScanResult] = useState(null)
+  const [searchParams] = useSearchParams()
+  const [role, setRole] = useState('owner') // owner | ops | gate
+  const [activeTab, setActiveTab] = useState('overview') // overview | bookings | fleet | refunds | gate | manifest
   const [customizerOpen, setCustomizerOpen] = useState(false)
+  const [manualModalOpen, setManualModalOpen] = useState(false)
+  const [reviewBookingId, setReviewBookingId] = useState(null)
+
+  // Bookings filter state
+  const [searchQuery, setSearchQuery] = useState('')
+  const [tripFilter, setTripFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [modeFilter, setModeFilter] = useState('all')
+
   const [toast, setToast] = useState('')
-
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [])
-
-  useEffect(() => {
-    document.title = `${brand.name || 'YOUR BRAND'} — Operations Admin`
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', '#0C0C0B')
-  }, [brand.name])
+  const toastTimerRef = useRef(null)
 
   const showToast = (msg) => {
     setToast(msg)
-    setTimeout(() => {
-      setToast((curr) => (curr === msg ? '' : curr))
-    }, 2400)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setToast(''), 3200)
   }
 
-  const tripMap = useMemo(() => {
+  // Sync URL ?preset= without reverting drawer switches
+  const urlPreset = (searchParams.get('preset') || '').trim().toLowerCase()
+  const appliedUrlPresetRef = useRef(null)
+  useEffect(() => {
+    if (PRESET_ORDER.includes(urlPreset) && appliedUrlPresetRef.current !== urlPreset) {
+      appliedUrlPresetRef.current = urlPreset
+      setActivePreset(urlPreset)
+    }
+  }, [urlPreset, setActivePreset])
+
+  useEffect(() => {
+    document.title = `${brand.name || 'YOUR BRAND'} — ${preset.nav.admin}`
+  }, [brand.name, preset.nav.admin])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  // Effective visible tab strictly enforces Gate role boundary
+  const effectiveTab = role === 'gate' ? 'gate' : activeTab
+
+  const tripById = useMemo(() => {
     const map = {}
     for (const t of trips) map[t.id] = t
     return map
   }, [trips])
 
-  // KPIs reconciled cleanly from active preset bookings
+  // KPI Metrics
   const kpis = useMemo(() => {
     const totalCapacity = trips.reduce((s, t) => s + t.capacity, 0)
-    const activeList = bookings.filter((b) => b.status !== 'refunded')
-    const totalReserved = activeList.reduce((s, b) => s + (Number(b.seats) || 0), 0)
+    const bookedSeats = trips.reduce((s, t) => s + t.reservedSeats, 0)
+    const occupancyPct = totalCapacity > 0 ? Math.round((bookedSeats / totalCapacity) * 100) : 0
+
     const pendingCount = bookings.filter((b) => b.status === 'pending').length
     const flaggedCount = bookings.filter((b) => b.status === 'flagged').length
-    const boardedSeats = activeList
+    const approvedBookings = bookings.filter((b) => b.status === 'approved')
+    const confirmedSeats = approvedBookings.reduce((s, b) => s + (Number(b.seats) || 0), 0)
+    const boardedSeats = approvedBookings
       .filter((b) => b.boarded)
       .reduce((s, b) => s + (Number(b.seats) || 0), 0)
-    const approvedRevenue = bookings
-      .filter((b) => b.status === 'approved')
-      .reduce((s, b) => s + (Number(b.amount) || 0), 0)
-    const occupancyPct = totalCapacity > 0 ? Math.round((totalReserved / totalCapacity) * 100) : 0
+    const verifiedCollection = approvedBookings.reduce((s, b) => s + (Number(b.amount) || 0), 0)
+
+    const refundedAll = bookings.filter((b) => b.status === 'refunded')
+    const refundsQueued = refundedAll.filter((b) => !b.refund_sent).length
+    const refundsSent = refundedAll.filter((b) => b.refund_sent).length
 
     return {
       totalCapacity,
-      totalReserved,
+      bookedSeats,
       occupancyPct,
       pendingCount,
       flaggedCount,
+      confirmedSeats,
       boardedSeats,
-      approvedRevenue,
+      verifiedCollection,
+      refundsQueued,
+      refundsSent,
+      refundsTotal: refundedAll.length,
     }
   }, [trips, bookings])
+
+  const paymentModesAvailable = useMemo(() => {
+    const set = new Set(preset.paymentModes || [])
+    for (const b of bookings) {
+      if (b.paymentMode) set.add(b.paymentMode)
+    }
+    return Array.from(set)
+  }, [preset.paymentModes, bookings])
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return bookings.filter((b) => {
-      if (selectedTripId !== 'all' && b.tripId !== selectedTripId) return false
+      if (tripFilter !== 'all' && b.tripId !== tripFilter) return false
       if (statusFilter !== 'all' && b.status !== statusFilter) return false
-      if (!q) return true
-      const trip = tripMap[b.tripId]
-      return (
-        b.passengerName.toLowerCase().includes(q) ||
-        b.phone.includes(q) ||
-        b.passCode.toLowerCase().includes(q) ||
-        b.pickupPoint.toLowerCase().includes(q) ||
-        (trip?.routeTitle || '').toLowerCase().includes(q)
-      )
+      if (modeFilter !== 'all' && b.paymentMode !== modeFilter) return false
+      if (q) {
+        const hay = `${b.passengerName} ${b.phone} ${b.passCode} ${b.pickupPoint} ${b.utr || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
     })
-  }, [bookings, selectedTripId, statusFilter, searchQuery, tripMap])
-
-  const gateBookings = useMemo(() => {
-    const q = gateCodeInput.trim().toLowerCase()
-    return bookings.filter((b) => {
-      if (b.status === 'refunded') return false
-      if (selectedTripId !== 'all' && b.tripId !== selectedTripId) return false
-      if (!q) return true
-      return (
-        b.passCode.toLowerCase().includes(q) ||
-        b.passengerName.toLowerCase().includes(q) ||
-        b.phone.includes(q)
-      )
-    })
-  }, [bookings, selectedTripId, gateCodeInput])
+  }, [bookings, tripFilter, statusFilter, modeFilter, searchQuery])
 
   const reviewBooking = useMemo(
     () => bookings.find((b) => b.id === reviewBookingId) || null,
     [bookings, reviewBookingId]
   )
 
-  const openProofModal = (booking) => {
-    setReviewBookingId(booking.id)
-    setReviewNote(booking.note || '')
+  const handleRoleSwitch = (nextRole) => {
+    setRole(nextRole)
+    if (nextRole === 'gate') {
+      setActiveTab('gate')
+      showToast('Switched to Gate Volunteer mode — financials, proofs & fleet hidden.')
+    } else if (nextRole === 'ops') {
+      if (activeTab === 'gate') setActiveTab('overview')
+      showToast('Switched to Ops mode — Fleet Delete & Refund Settlement locked to Owner.')
+    } else {
+      showToast('Switched to Owner mode — full console access enabled.')
+    }
   }
 
-  const handleReviewAction = (status) => {
-    if (!reviewBooking) return
-    updateBookingStatus(reviewBooking.id, status, reviewNote.trim())
-    const labels = {
-      approved: `Approved ${reviewBooking.passengerName} (${reviewBooking.passCode}).`,
-      flagged: `Flagged ${reviewBooking.passengerName} for follow-up.`,
-      refunded: `Marked ${reviewBooking.passengerName} refunded — ${reviewBooking.seats} seat(s) released.`,
-    }
-    showToast(labels[status] || 'Updated booking status.')
-    setReviewBookingId('')
-  }
+  const navTabs = [
+    { id: 'overview', label: 'Overview', icon: LayoutGrid },
+    {
+      id: 'bookings',
+      label: 'Bookings',
+      icon: ClipboardList,
+      badge: kpis.pendingCount + kpis.flaggedCount,
+    },
+    { id: 'fleet', label: 'Fleet & Departures', icon: BusFront, badge: trips.length },
+    { id: 'refunds', label: 'Refunds Desk', icon: RotateCcw, badge: kpis.refundsQueued },
+    { id: 'gate', label: 'Gate Check-In', icon: QrCode },
+    { id: 'manifest', label: 'Manifest & Comms', icon: FileSpreadsheet },
+  ]
 
-  const handleGateScanSubmit = (e) => {
-    e.preventDefault()
-    const code = gateCodeInput.trim().toUpperCase()
-    if (!code) return
-    const match = bookings.find(
-      (b) => b.passCode.toUpperCase() === code || b.phone === code
-    )
-    if (!match) {
-      setScanResult({
-        kind: 'error',
-        title: 'Pass Not Found',
-        detail: `No booking matches "${code}" in ${preset.label}.`,
-      })
-      return
-    }
-    const trip = tripMap[match.tripId]
-    if (match.status === 'refunded') {
-      setScanResult({
-        kind: 'error',
-        title: 'Refunded Pass',
-        detail: `${match.passengerName} (${match.passCode}) was refunded and is not valid for boarding.`,
-      })
-      return
-    }
-    if (match.status !== 'approved') {
-      setScanResult({
-        kind: 'warn',
-        title: 'Verification Pending',
-        detail: `${match.passengerName} (${match.passCode}) is currently ${match.status}. Approve payment before boarding.`,
-      })
-      return
-    }
-    if (match.boarded) {
-      setScanResult({
-        kind: 'warn',
-        title: 'Already Boarded',
-        detail: `${match.passengerName} (${match.passCode}) was already checked in for ${trip?.routeTitle || 'this route'}.`,
-      })
-      return
-    }
-    toggleBoarded(match.id, true)
-    setScanResult({
-      kind: 'ok',
-      title: `Boarded — ${match.passengerName}`,
-      detail: `${match.passCode} · ${match.seats} ${match.seats === 1 ? 'seat' : 'seats'} · ${trip?.routeTitle || ''} · ${match.pickupPoint}`,
-    })
-    setGateCodeInput('')
-  }
-
-  const handleSimulateQrScan = () => {
-    const candidate = bookings.find(
-      (b) =>
-        b.status === 'approved' &&
-        !b.boarded &&
-        (selectedTripId === 'all' || b.tripId === selectedTripId)
-    )
-    if (!candidate) {
-      setScanResult({
-        kind: 'warn',
-        title: 'All Confirmed Passengers Boarded',
-        detail: 'Every approved passenger on the selected departure has already checked in.',
-      })
-      return
-    }
-    const trip = tripMap[candidate.tripId]
-    toggleBoarded(candidate.id, true)
-    setScanResult({
-      kind: 'ok',
-      title: `QR Verified — ${candidate.passengerName}`,
-      detail: `${candidate.passCode} · ${candidate.seats} ${candidate.seats === 1 ? 'seat' : 'seats'} · ${trip?.routeTitle || ''} · ${candidate.pickupPoint}`,
-    })
-  }
-
-  const handleExportCsv = () => {
-    const headers = [
-      'Pass Code',
-      'Passenger Name',
-      'Phone',
-      'Route',
-      'Departure',
-      'Pickup Point',
-      'Seats',
-      'Amount (INR)',
-      'Status',
-      'Boarded',
-      'UTR / Reference',
-      'Notes',
-    ]
-    const rows = filteredBookings.map((b) => {
-      const trip = tripMap[b.tripId]
-      return [
-        b.passCode,
-        b.passengerName,
-        b.phone,
-        trip?.routeTitle || b.tripId,
-        trip ? `${trip.departureDate} ${trip.departureTime}` : '',
-        b.pickupPoint,
-        b.seats,
-        b.amount,
-        b.status,
-        b.boarded ? 'Yes' : 'No',
-        b.utr || '',
-        b.note || '',
-      ]
-        .map(escapeCsvCell)
-        .join(',')
-    })
-    const csv = [headers.join(','), ...rows].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${(brand.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${preset.id}-manifest.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    showToast(`Exported ${filteredBookings.length} passenger records to CSV.`)
-  }
-
-  const handleReset = () => {
-    resetDemo()
-    setSelectedTripId('all')
-    setStatusFilter('all')
-    setSearchQuery('')
-    setScanResult(null)
-    showToast('Demo manifest reset to defaults.')
-  }
+  const isGrotesk = skin.headingStyle === 'grotesk'
 
   return (
-    <div className="min-h-svh bg-[#0C0C0B] text-[#F5F1E8] flex flex-col">
-      {/* =====================================================================
-          ADMIN TOP BAR
-         ===================================================================== */}
-      <header className="sticky top-0 z-30 bg-[#0C0C0B]/92 backdrop-blur-md border-b border-[#F5F1E8]/12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+    <div
+      className="min-h-svh text-[#F5F1E8] overflow-x-clip transition-colors duration-300"
+      style={{ backgroundColor: skin.pageBg }}
+    >
+      {/* Admin Top Bar with Prominent 3-Tier RBAC Switcher */}
+      <header
+        className="sticky top-0 z-40 backdrop-blur-xl"
+        style={{
+          backgroundColor: skin.glassBarBg,
+          borderBottom: `1px solid ${skin.hairline}`,
+        }}
+      >
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Back to Storefront + Brand */}
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to="/"
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] hover:bg-[#1B1A17] hover:border-[#F5F1E8]/28 px-2.5 py-1.5 text-[12.5px] font-medium text-[#D4CEC2] hover:text-[#F5F1E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E]"
+              id="link-back-storefront"
+              to={`/?preset=${activePresetId}`}
+              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1.5 text-[12px] font-medium text-[#D4CEC2] hover:text-white transition-colors shrink-0"
+              style={{ border: `1px solid ${skin.hairline}` }}
             >
-              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Storefront</span>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Storefront</span>
             </Link>
 
-            <div className="min-w-0 flex items-center gap-2.5">
-              <span
-                translate="no"
-                className="font-mono-tabular text-[13px] font-semibold tracking-[0.14em] uppercase text-[#F5F1E8] truncate"
-              >
-                {brand.name || 'YOUR BRAND'}
-              </span>
-              <span
-                className="hidden sm:inline-block rounded-[4px] border px-2 py-0.5 font-mono-tabular text-[11px] uppercase tracking-[0.1em]"
-                style={{
-                  borderColor: `rgba(${accent.rgb}, 0.45)`,
-                  color: accent.hex,
-                  backgroundColor: `rgba(${accent.rgb}, 0.08)`,
-                }}
-              >
-                Operations
-              </span>
+            <div className="hidden sm:flex items-center gap-2 min-w-0">
+              <BrandMark brand={brand} accent={accent} size="sm" />
+              <div className="min-w-0">
+                <p
+                  translate="no"
+                  className="font-mono-tabular text-[12px] font-semibold uppercase tracking-[0.14em] text-[#F5F1E8] truncate"
+                >
+                  {brand.name} · {preset.nav.admin}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCustomizerOpen(true)}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] hover:bg-[#1B1A17] hover:border-[#F5F1E8]/28 px-2.5 sm:px-3 py-2 text-[12.5px] font-medium text-[#E5DFD3] transition-colors cursor-pointer"
+          {/* Center/Right: Live 3-Tier RBAC Role Switcher */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="group"
+              aria-label="Active Admin Role"
+              className="inline-flex items-center p-1 rounded-[6px]"
+              style={{
+                backgroundColor: skin.pageBg,
+                border: `1px solid ${skin.hairlineStrong}`,
+              }}
             >
-              <SlidersHorizontal
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: accent.hex }}
-                aria-hidden="true"
-              />
-              <span className="hidden md:inline">Customize Brand</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleReset}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] hover:bg-[#1B1A17] hover:border-[#F5F1E8]/28 px-2.5 sm:px-3 py-2 text-[12.5px] font-medium text-[#B4AEA2] hover:text-[#F5F1E8] transition-colors cursor-pointer"
-              title="Reset demo data"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden md:inline">Reset</span>
-            </button>
-
-            <button
-              id="btn-export-manifest-csv"
-              type="button"
-              onClick={handleExportCsv}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] px-3 sm:px-4 py-2 text-[12.5px] font-semibold transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F1E8]"
-              style={{ backgroundColor: accent.hex, color: accent.ink }}
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Export CSV</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-Bar: Mode Switcher (Manifest vs Gate Check-In) & Preset Switcher */}
-        <div className="border-t border-[#F5F1E8]/10 bg-[#10100F]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            {/* Primary Operational View Tabs */}
-            <div className="flex items-center gap-1.5" role="tablist" aria-label="Admin views">
-              <button
-                id="admin-view-manifest"
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'manifest'}
-                onClick={() => setActiveView('manifest')}
-                className={`whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors cursor-pointer ${
-                  activeView === 'manifest'
-                    ? 'bg-[#1B1A17] border-[#F5F1E8]/32 text-[#F5F1E8]'
-                    : 'bg-transparent border-[#F5F1E8]/10 text-[#8A8479] hover:text-[#F5F1E8]'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Manifest &amp; Verification</span>
-                {kpis.pendingCount > 0 && (
-                  <span
-                    className="font-mono-tabular text-[11px] px-1.5 rounded-[3px]"
-                    style={{ backgroundColor: accent.hex, color: accent.ink }}
-                  >
-                    {kpis.pendingCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                id="admin-view-gate"
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'gate'}
-                onClick={() => setActiveView('gate')}
-                className={`whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors cursor-pointer ${
-                  activeView === 'gate'
-                    ? 'bg-[#1B1A17] border-[#F5F1E8]/32 text-[#F5F1E8]'
-                    : 'bg-transparent border-[#F5F1E8]/10 text-[#8A8479] hover:text-[#F5F1E8]'
-                }`}
-              >
-                <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Gate Check-In</span>
-              </button>
-            </div>
-
-            {/* Preset Switcher inside Admin */}
-            <div className="flex items-center gap-1">
-              {PRESET_ORDER.map((id) => {
-                const item = DEMO_PRESETS[id]
-                const active = activePresetId === id
+              <span className="hidden md:inline-flex items-center gap-1 px-2 font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#8E887E]">
+                <Shield className="w-3 h-3" style={{ color: accent.hex }} aria-hidden="true" />
+                Role
+              </span>
+              {ROLES.map((r) => {
+                const active = role === r.id
                 return (
                   <button
-                    key={id}
+                    key={r.id}
+                    id={`btn-role-${r.id}`}
                     type="button"
-                    onClick={() => {
-                      setActivePreset(id)
-                      setSelectedTripId('all')
-                      setStatusFilter('all')
-                      setScanResult(null)
-                    }}
-                    className={`whitespace-nowrap rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                    aria-pressed={active}
+                    onClick={() => handleRoleSwitch(r.id)}
+                    className="whitespace-nowrap rounded-[4px] px-3 py-1.5 font-mono-tabular text-[11.5px] font-semibold transition-colors cursor-pointer"
+                    style={
                       active
-                        ? 'text-[#F5F1E8] bg-[#1E1D1A] border border-[#F5F1E8]/20'
-                        : 'text-[#8A8479] hover:text-[#D4CEC2] border border-transparent'
-                    }`}
+                        ? { backgroundColor: skin.ctaBg, color: skin.ctaInk }
+                        : { color: '#B4AEA2' }
+                    }
                   >
-                    {item.shortLabel}
+                    {r.label}
                   </button>
                 )
               })}
             </div>
-          </div>
-        </div>
-      </header>
 
-      {/* =====================================================================
-          MAIN OPERATIONS WORKSPACE
-         ===================================================================== */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-7 space-y-6">
-        {/* Top Architectural KPI Strip */}
-        <section
-          aria-label="Live occupancy metrics"
-          className="grid grid-cols-2 lg:grid-cols-4 border border-[#F5F1E8]/12 rounded-[6px] bg-[#131311] divide-y lg:divide-y-0 divide-x divide-[#F5F1E8]/10 overflow-hidden"
-        >
-          <div className="p-4 sm:p-5">
-            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-              Live Occupancy
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="font-mono-tabular text-[26px] font-semibold text-[#F5F1E8]">
-                {kpis.totalReserved}/{kpis.totalCapacity}
-              </span>
-              <span className="font-mono-tabular text-[12px]" style={{ color: accent.hex }}>
-                {kpis.occupancyPct}%
-              </span>
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-              Pending Verification
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span
-                className="font-mono-tabular text-[26px] font-semibold"
-                style={{ color: kpis.pendingCount > 0 ? accent.hex : '#F5F1E8' }}
-              >
-                {kpis.pendingCount}
-              </span>
-              {kpis.flaggedCount > 0 && (
-                <span className="font-mono-tabular text-[12px] text-[#F0B69F]">
-                  · {kpis.flaggedCount} flagged
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-              Boarded at Gate
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="font-mono-tabular text-[26px] font-semibold text-[#B6E5CB]">
-                {kpis.boardedSeats}
-              </span>
-              <span className="font-mono-tabular text-[12px] text-[#8A8479]">
-                of {kpis.totalReserved} seats
-              </span>
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-              {preset.paymentRequired ? 'Verified Collection' : 'Transfer Mode'}
-            </p>
-            <p className="mt-1.5 font-mono-tabular text-[24px] sm:text-[26px] font-semibold text-[#F5F1E8] truncate">
-              {preset.paymentRequired ? formatINR(kpis.approvedRevenue) : 'Complimentary'}
-            </p>
-          </div>
-        </section>
-
-        {/* Per-Route Occupancy Selector Cards */}
-        <section aria-label="Filter by departure">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <button
               type="button"
-              onClick={() => setSelectedTripId('all')}
-              className={`rounded-[6px] border p-3.5 text-left transition-colors cursor-pointer ${
-                selectedTripId === 'all'
-                  ? 'bg-[#191815] border-[#F5F1E8]/34'
-                  : 'bg-[#131311] border-[#F5F1E8]/12 hover:border-[#F5F1E8]/24'
-              }`}
+              onClick={() => setCustomizerOpen(true)}
+              aria-label="Customize Brand and Presets"
+              title="Customize Brand"
+              className="p-2 rounded-[6px] text-[#D4CEC2] hover:text-white cursor-pointer"
+              style={{ border: `1px solid ${skin.hairline}` }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tabular text-[12px] font-semibold text-[#F5F1E8]">
-                  All Departures
-                </span>
-                <span className="font-mono-tabular text-[12px]" style={{ color: accent.hex }}>
-                  {trips.length} coaches
-                </span>
-              </div>
-              <p className="font-mono-tabular text-[12px] text-[#8A8479] mt-1.5">
-                {bookings.length} total bookings · {kpis.totalReserved}/{kpis.totalCapacity} seats
-              </p>
+              <SlidersHorizontal className="w-4 h-4" style={{ color: accent.hex }} aria-hidden="true" />
             </button>
 
-            {trips.map((trip) => {
-              const active = selectedTripId === trip.id
-              return (
-                <button
-                  key={trip.id}
-                  type="button"
-                  onClick={() => setSelectedTripId(active ? 'all' : trip.id)}
-                  className={`rounded-[6px] border p-3.5 text-left transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#191815] border-[#F5F1E8]/34'
-                      : 'bg-[#131311] border-[#F5F1E8]/12 hover:border-[#F5F1E8]/24'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[12px] font-semibold text-[#F5F1E8] truncate">
-                      {trip.routeTitle}
-                    </span>
-                    <span className="font-mono-tabular text-[12px] text-[#B4AEA2] shrink-0">
-                      {trip.reservedSeats}/{trip.capacity}
-                    </span>
-                  </div>
-                  <div className="mt-2 h-[2px] w-full bg-[#F5F1E8]/10 overflow-hidden">
-                    <div
-                      className="h-full transition-[width] duration-300"
-                      style={{
-                        width: `${trip.occupancyPct}%`,
-                        backgroundColor: accent.hex,
-                      }}
-                    />
-                  </div>
-                  <p className="font-mono-tabular text-[11.5px] text-[#8A8479] mt-1.5 truncate">
-                    {trip.departureDate} · {trip.departureTime} · {trip.boardedSeats} boarded
-                  </p>
-                </button>
-              )
-            })}
+            <button
+              type="button"
+              onClick={() => {
+                resetDemo()
+                showToast('Demo state restored to fresh sample data.')
+              }}
+              aria-label="Reset Demo Data"
+              title="Reset Demo Data"
+              className="p-2 rounded-[6px] text-[#B4AEA2] hover:text-white cursor-pointer"
+              style={{ border: `1px solid ${skin.hairline}` }}
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
-        </section>
+        </div>
 
-        {/* ===================================================================
-            VIEW 1: PASSENGER MANIFEST & SIDE-BY-SIDE PROOF VERIFICATION
-           =================================================================== */}
-        {activeView === 'manifest' ? (
-          <section aria-label="Passenger manifest" className="space-y-4">
-            {/* Search + Status Filter Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-md">
-                <Search
-                  className="w-4 h-4 text-[#8A8479] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="admin-manifest-search"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, phone, pass code, pickup…"
-                  aria-label="Search passenger manifest"
-                  className="w-full rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] pl-10 pr-3.5 py-2.5 text-[13.5px] text-[#F5F1E8] placeholder:text-[#787268] focus-visible:outline-none focus-visible:border-[#C8A97E] focus-visible:ring-1 focus-visible:ring-[#C8A97E]"
-                />
+        {/* 6-Tab Navigation Strip (Hidden/Restricted in Gate Role) */}
+        {role !== 'gate' && (
+          <div
+            className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar"
+            style={{ borderTop: `1px solid ${skin.hairline}` }}
+          >
+            <nav aria-label="Operations Modules" className="flex items-center gap-1 py-2 min-w-max">
+              {navTabs.map((tab) => {
+                const Icon = tab.icon
+                const active = effectiveTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    id={`admin-tab-${tab.id}`}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className="whitespace-nowrap inline-flex items-center gap-2 rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors cursor-pointer"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: skin.surfaceRaised,
+                            color: '#F5F1E8',
+                            border: `1px solid ${skin.hairlineStrong}`,
+                          }
+                        : {
+                            color: '#A49E93',
+                            border: '1px solid transparent',
+                          }
+                    }
+                  >
+                    <Icon
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: active ? accent.hex : '#8E887E' }}
+                      aria-hidden="true"
+                    />
+                    <span>{tab.label}</span>
+                    {typeof tab.badge === 'number' && tab.badge > 0 && (
+                      <span
+                        className="font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded-[4px]"
+                        style={{
+                          backgroundColor: active
+                            ? `rgba(${accent.rgb}, 0.2)`
+                            : 'rgba(255,255,255,0.07)',
+                          color: active ? accent.hex : '#D4CEC2',
+                        }}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content Container */}
+      <main className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        {/* Role Context Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p
+              className="font-mono-tabular text-[11px] uppercase tracking-[0.14em]"
+              style={{ color: accent.hex }}
+            >
+              {preset.label} · {role.toUpperCase()} ACCESS
+            </p>
+            <h1
+              className={`mt-1 text-[#F5F1E8] ${
+                isGrotesk
+                  ? 'font-sans font-semibold text-[26px] sm:text-[32px] tracking-[-0.025em]'
+                  : 'font-editorial font-medium text-[32px] sm:text-[38px] leading-tight'
+              }`}
+            >
+              {role === 'gate'
+                ? 'Gate Check-In Volunteer Console'
+                : effectiveTab === 'overview'
+                  ? 'Operations Overview'
+                  : effectiveTab === 'bookings'
+                    ? 'Bookings & Payment Verification'
+                    : effectiveTab === 'fleet'
+                      ? 'Fleet & Departures'
+                      : effectiveTab === 'refunds'
+                        ? 'Refunds Desk'
+                        : effectiveTab === 'gate'
+                          ? 'Gate Check-In'
+                          : 'Manifest & Passenger Comms'}
+            </h1>
+          </div>
+
+          {role === 'gate' && (
+            <div
+              id="gate-role-lock-banner"
+              className="rounded-[6px] px-3.5 py-2 text-[12px] text-[#B6E5CB] inline-flex items-center gap-2"
+              style={{
+                backgroundColor: 'rgba(22, 101, 52, 0.24)',
+                border: '1px solid rgba(126, 200, 160, 0.35)',
+              }}
+            >
+              <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Volunteer View — Revenue, payment proofs, refunds &amp; fleet management are hidden.
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* TAB 1: OVERVIEW & FLEET STRIP */}
+        {effectiveTab === 'overview' && (
+          <div className="space-y-6">
+            {/* KPI Strip */}
+            <div
+              className={`grid grid-cols-2 gap-3.5 ${
+                preset.paymentRequired ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+              }`}
+            >
+              <div
+                className="rounded-[8px] p-4"
+                style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                  Live Occupancy
+                </p>
+                <p className="font-mono-tabular text-[24px] font-semibold text-[#F5F1E8] mt-1">
+                  {kpis.bookedSeats}
+                  <span className="text-[14px] text-[#9A948A] font-normal">
+                    /{kpis.totalCapacity}
+                  </span>
+                </p>
+                <p className="font-mono-tabular text-[11.5px] mt-1" style={{ color: accent.hex }}>
+                  {kpis.occupancyPct}% across {trips.length} coaches
+                </p>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('pending')
+                  setTripFilter('all')
+                  setActiveTab('bookings')
+                }}
+                className="rounded-[8px] p-4 text-left hover:brightness-110 transition cursor-pointer"
+                style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                  Pending Proofs
+                </p>
+                <p className="font-mono-tabular text-[24px] font-semibold text-[#E6CFA8] mt-1">
+                  {kpis.pendingCount}
+                </p>
+                <p className="font-mono-tabular text-[11.5px] text-[#F0B69F] mt-1">
+                  {kpis.flaggedCount > 0 ? `${kpis.flaggedCount} flagged` : 'Queue up to date'}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('gate')}
+                className="rounded-[8px] p-4 text-left hover:brightness-110 transition cursor-pointer"
+                style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                  Boarded at Gate
+                </p>
+                <p className="font-mono-tabular text-[24px] font-semibold text-[#B6E5CB] mt-1">
+                  {kpis.boardedSeats}
+                  <span className="text-[14px] text-[#9A948A] font-normal">
+                    /{kpis.confirmedSeats}
+                  </span>
+                </p>
+                <p className="font-mono-tabular text-[11.5px] text-[#A49E93] mt-1 whitespace-nowrap">
+                  Gate Check-In →
+                </p>
+              </button>
+
+              {preset.paymentRequired && (
+                <div
+                  data-testid="kpi-verified-collection"
+                  className="rounded-[8px] p-4"
+                  style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+                >
+                  <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                    Verified Collection
+                  </p>
+                  <p className="font-mono-tabular text-[24px] font-semibold text-[#F5F1E8] mt-1">
+                    {formatINR(kpis.verifiedCollection)}
+                  </p>
+                  <p className="font-mono-tabular text-[11.5px] text-[#B6E5CB] mt-1">
+                    Approved settlements
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('refunds')}
+                className={`rounded-[8px] p-4 text-left hover:brightness-110 transition cursor-pointer ${
+                  preset.paymentRequired ? 'col-span-2 lg:col-span-1' : ''
+                }`}
+                style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                  Refunds Desk
+                </p>
+                <p className="font-mono-tabular text-[24px] font-semibold text-[#F5F1E8] mt-1">
+                  {kpis.refundsQueued}
+                  <span className="text-[13px] font-normal text-[#9A948A] ml-1.5">queued</span>
+                </p>
+                <p className="font-mono-tabular text-[11.5px] text-[#A49E93] mt-1">
+                  {kpis.refundsSent} completed
+                </p>
+              </button>
+            </div>
+
+            {/* Clickable Per-Departure Fleet Strip */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-mono-tabular text-[11.5px] uppercase tracking-[0.14em] text-[#A49E93]">
+                  Live Fleet Strip — Click Any Departure to Filter Manifest
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setManualModalOpen(true)}
+                  className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12px] font-semibold cursor-pointer"
+                  style={{ backgroundColor: skin.ctaBg, color: skin.ctaInk }}
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add Manual Booking</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {trips.map((trip) => {
+                  const pendingForTrip = bookings.filter(
+                    (b) => b.tripId === trip.id && b.status === 'pending'
+                  ).length
+                  const flaggedForTrip = bookings.filter(
+                    (b) => b.tripId === trip.id && b.status === 'flagged'
+                  ).length
+
+                  return (
+                    <button
+                      key={trip.id}
+                      type="button"
+                      onClick={() => {
+                        setTripFilter(trip.id)
+                        setStatusFilter('all')
+                        setActiveTab('bookings')
+                      }}
+                      className="rounded-[8px] p-4 text-left transition-colors hover:brightness-110 cursor-pointer flex flex-col justify-between gap-3"
+                      style={{
+                        backgroundColor: skin.surfaceBg,
+                        border: `1px solid ${skin.hairline}`,
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[15px] font-semibold text-[#F5F1E8] truncate">
+                            {trip.routeTitle}
+                          </p>
+                          <p className="font-mono-tabular text-[11.5px] text-[#A49E93] mt-0.5">
+                            {trip.departureDate} · {trip.departureTime}
+                          </p>
+                        </div>
+                        <span
+                          className="shrink-0 font-mono-tabular text-[10.5px] uppercase px-2 py-0.5 rounded-[4px]"
+                          style={{
+                            backgroundColor: trip.bookingsOpen
+                              ? 'rgba(126,200,160,0.14)'
+                              : 'rgba(217,138,108,0.16)',
+                            color: trip.bookingsOpen ? '#B6E5CB' : '#F0B69F',
+                          }}
+                        >
+                          {trip.bookingsOpen ? 'Open' : 'Closed'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-mono-tabular text-[11.5px]">
+                          <span className="text-[#E5DFD3]">
+                            {trip.reservedSeats}/{trip.capacity} seats ({trip.remainingSeats} left)
+                          </span>
+                          <span style={{ color: accent.hex }}>{trip.occupancyPct}%</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${trip.occupancyPct}%`, backgroundColor: accent.hex }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#A49E93]">
+                        <span>Boarded: {trip.boardedSeats}</span>
+                        <span className="flex items-center gap-2">
+                          {pendingForTrip > 0 && (
+                            <span className="text-[#E6CFA8]">{pendingForTrip} pending</span>
+                          )}
+                          {flaggedForTrip > 0 && (
+                            <span className="text-[#F0B69F]">{flaggedForTrip} flagged</span>
+                          )}
+                          {pendingForTrip === 0 && flaggedForTrip === 0 && (
+                            <span className="text-[#B6E5CB]">All verified</span>
+                          )}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: BOOKINGS & VERIFICATION */}
+        {effectiveTab === 'bookings' && (
+          <div className="space-y-4">
+            {/* Filters & Manual Booking Controls */}
+            <div
+              className="rounded-[8px] p-4 space-y-3.5"
+              style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+            >
+              <div className="flex flex-col lg:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search
+                    className="w-4 h-4 text-[#9A948A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="admin-bookings-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search name, phone, pass code, pickup, or UTR…"
+                    className="w-full rounded-[6px] pl-9 pr-3 py-2 text-[13px] text-[#F5F1E8] placeholder:text-[#787268]"
+                    style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairlineStrong}` }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 sm:flex items-center gap-2.5">
+                  <select
+                    aria-label="Filter by departure"
+                    value={tripFilter}
+                    onChange={(e) => setTripFilter(e.target.value)}
+                    className="rounded-[6px] px-3 py-2 text-[12.5px] text-[#F5F1E8]"
+                    style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairlineStrong}` }}
+                  >
+                    <option value="all" className="bg-[#121210]">
+                      All Departures
+                    </option>
+                    {trips.map((t) => (
+                      <option key={t.id} value={t.id} className="bg-[#121210]">
+                        {t.routeTitle}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filter by payment mode"
+                    value={modeFilter}
+                    onChange={(e) => setModeFilter(e.target.value)}
+                    className="rounded-[6px] px-3 py-2 text-[12.5px] text-[#F5F1E8]"
+                    style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairlineStrong}` }}
+                  >
+                    <option value="all" className="bg-[#121210]">
+                      All Modes
+                    </option>
+                    {paymentModesAvailable.map((mode) => (
+                      <option key={mode} value={mode} className="bg-[#121210]">
+                        {mode}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    id="btn-open-manual-booking"
+                    type="button"
+                    onClick={() => setManualModalOpen(true)}
+                    className="col-span-2 sm:col-span-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] px-3.5 py-2 text-[12.5px] font-semibold cursor-pointer"
+                    style={{ backgroundColor: skin.ctaBg, color: skin.ctaInk }}
+                  >
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add Manual Booking</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 {['all', 'pending', 'approved', 'flagged', 'refunded'].map((st) => {
                   const active = statusFilter === st
+                  const count =
+                    st === 'all'
+                      ? bookings.length
+                      : bookings.filter((b) => b.status === st).length
                   return (
                     <button
                       key={st}
                       type="button"
                       onClick={() => setStatusFilter(st)}
-                      className={`whitespace-nowrap rounded-[6px] border px-3 py-1.5 text-[12px] font-medium capitalize transition-colors cursor-pointer ${
+                      className="whitespace-nowrap rounded-[5px] px-3 py-1 font-mono-tabular text-[11px] uppercase tracking-[0.08em] transition-colors cursor-pointer"
+                      style={
                         active
-                          ? 'bg-[#1C1B18] border-[#F5F1E8]/32 text-[#F5F1E8]'
-                          : 'bg-[#121210] border-[#F5F1E8]/10 text-[#8A8479] hover:text-[#F5F1E8]'
-                      }`}
+                          ? { backgroundColor: skin.ctaBg, color: skin.ctaInk }
+                          : {
+                              backgroundColor: skin.pageBg,
+                              color: '#B4AEA2',
+                              border: `1px solid ${skin.hairline}`,
+                            }
+                      }
                     >
-                      {st}
+                      {st} ({count})
                     </button>
                   )
                 })}
               </div>
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden md:block rounded-[6px] border border-[#F5F1E8]/12 bg-[#131311] overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#F5F1E8]/12 bg-[#0F0F0E] font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-                    <th className="py-3 px-4 font-medium">Passenger</th>
-                    <th className="py-3 px-4 font-medium">Route</th>
-                    <th className="py-3 px-4 font-medium">Pickup</th>
-                    <th className="py-3 px-4 font-medium">Seats</th>
-                    <th className="py-3 px-4 font-medium">Status</th>
-                    <th className="py-3 px-4 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F5F1E8]/10 text-[13.5px]">
-                  {filteredBookings.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-10 text-center text-[#8A8479]">
-                        No passenger bookings match your current filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredBookings.map((b) => {
-                      const trip = tripMap[b.tripId]
-                      const st = STATUS_BADGE[b.status] || STATUS_BADGE.pending
-                      return (
-                        <tr
-                          key={b.id}
-                          className="hover:bg-[#181714] transition-colors duration-100"
-                        >
-                          <td className="py-3.5 px-4">
-                            <p className="font-semibold text-[#F5F1E8]">{b.passengerName}</p>
-                            <p className="font-mono-tabular text-[12px] text-[#8A8479] mt-0.5">
-                              {b.passCode} · {b.phone}
-                            </p>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <p className="font-mono-tabular text-[13px] text-[#E5DFD3]">
-                              {trip?.routeTitle || b.tripId}
-                            </p>
-                            <p className="font-mono-tabular text-[11.5px] text-[#8A8479] mt-0.5">
-                              {trip?.departureDate} · {trip?.departureTime}
-                            </p>
-                          </td>
-                          <td className="py-3.5 px-4 text-[#D4CEC2]">{b.pickupPoint}</td>
-                          <td className="py-3.5 px-4 font-mono-tabular">
-                            <p className="text-[#F5F1E8] font-medium">
-                              {b.seats} {b.seats === 1 ? 'seat' : 'seats'}
-                            </p>
-                            <p className="text-[12px] text-[#8A8479]">{formatINR(b.amount)}</p>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em]"
-                                style={{
-                                  color: st.color,
-                                  borderColor: st.border,
-                                  backgroundColor: st.bg,
-                                }}
-                              >
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full"
-                                  style={{ backgroundColor: st.dot }}
-                                />
-                                {st.label}
-                              </span>
-                              {b.boarded && (
-                                <span className="rounded-[4px] border border-[#7EC8A0]/35 bg-[#7EC8A0]/10 px-2 py-0.5 font-mono-tabular text-[11px] uppercase text-[#B6E5CB]">
-                                  Boarded
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openProofModal(b)}
-                              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/18 bg-[#181714] hover:bg-[#23211D] hover:border-[#F5F1E8]/34 px-3 py-1.5 text-[12px] font-semibold text-[#F5F1E8] transition-colors cursor-pointer"
-                            >
-                              <Eye
-                                className="w-3.5 h-3.5 shrink-0"
-                                style={{ color: accent.hex }}
-                                aria-hidden="true"
-                              />
-                              <span>{b.proofUrl ? 'Verify Proof' : 'Manage'}</span>
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Passenger Cards */}
-            <div className="md:hidden space-y-3">
+            {/* Bookings Table / Responsive Rows */}
+            <div className="space-y-2.5">
               {filteredBookings.length === 0 ? (
-                <div className="rounded-[6px] border border-[#F5F1E8]/12 bg-[#131311] p-8 text-center text-[13.5px] text-[#8A8479]">
-                  No passenger bookings match your filter.
+                <div
+                  className="rounded-[8px] p-10 text-center text-[13.5px] text-[#9A948A]"
+                  style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+                >
+                  No bookings match the active filters.
                 </div>
               ) : (
                 filteredBookings.map((b) => {
-                  const trip = tripMap[b.tripId]
-                  const st = STATUS_BADGE[b.status] || STATUS_BADGE.pending
+                  const trip = tripById[b.tripId]
+                  const st = STATUS_STYLES[b.status] || STATUS_STYLES.pending
                   return (
                     <div
                       key={b.id}
-                      className="rounded-[6px] border border-[#F5F1E8]/12 bg-[#131311] p-4 space-y-3"
+                      data-booking-row={b.passCode}
+                      className="rounded-[8px] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
+                      style={{
+                        backgroundColor: skin.surfaceBg,
+                        border: `1px solid ${
+                          b.payment_flagged ? 'rgba(217, 138, 108, 0.42)' : skin.hairline
+                        }`,
+                      }}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-[14.5px] font-semibold text-[#F5F1E8] truncate">
-                            {b.passengerName}
-                          </p>
-                          <p className="font-mono-tabular text-[12px] text-[#8A8479] mt-0.5">
-                            {b.passCode} · {b.phone}
-                          </p>
-                        </div>
-                        <span
-                          className="shrink-0 inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 font-mono-tabular text-[11px] uppercase"
-                          style={{
-                            color: st.color,
-                            borderColor: st.border,
-                            backgroundColor: st.bg,
-                          }}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: st.dot }} />
-                          {st.label}
-                        </span>
-                      </div>
-
-                      <div className="text-[12.5px] text-[#B4AEA2] space-y-1">
-                        <p className="font-mono-tabular text-[#E5DFD3]">
-                          {trip?.routeTitle} · {b.seats} {b.seats === 1 ? 'seat' : 'seats'} ·{' '}
-                          {formatINR(b.amount)}
-                        </p>
-                        <p>Pickup: {b.pickupPoint}</p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => openProofModal(b)}
-                        className="w-full whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/18 bg-[#181714] px-3.5 py-2 text-[12.5px] font-semibold text-[#F5F1E8] cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" style={{ color: accent.hex }} aria-hidden="true" />
-                        <span>{b.proofUrl ? 'Verify Payment Proof' : 'Manage Booking'}</span>
-                      </button>
-                    </div>
-                  )
-                })
-              )}
-            </div>
-          </section>
-        ) : (
-          /* =================================================================
-             VIEW 2: GATE CHECK-IN & QR BOARDING SCANNER
-             ================================================================= */
-          <section aria-label="Gate check-in" className="space-y-5">
-            <div className="rounded-[6px] border border-[#F5F1E8]/14 bg-[#131311] p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p
-                    className="font-mono-tabular text-[11px] uppercase tracking-[0.14em]"
-                    style={{ color: accent.hex }}
-                  >
-                    Boarding Desk
-                  </p>
-                  <h2 className="font-editorial text-[28px] leading-tight text-[#F5F1E8] mt-0.5">
-                    Gate Check-In
-                  </h2>
-                </div>
-
-                <button
-                  id="btn-simulate-qr-scan"
-                  type="button"
-                  onClick={handleSimulateQrScan}
-                  className="whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-4 py-2.5 text-[13px] font-semibold transition-opacity hover:opacity-92 cursor-pointer"
-                  style={{ backgroundColor: accent.hex, color: accent.ink }}
-                >
-                  <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Simulate QR Scan</span>
-                </button>
-              </div>
-
-              <form onSubmit={handleGateScanSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  id="gate-pass-code-input"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={gateCodeInput}
-                  onChange={(e) => setGateCodeInput(e.target.value)}
-                  placeholder="Enter pass code (e.g. TRK-8412) or phone…"
-                  aria-label="Pass code or phone lookup"
-                  className="flex-1 rounded-[6px] border border-[#F5F1E8]/16 bg-[#0F0F0E] px-3.5 py-2.5 font-mono-tabular text-[13.5px] text-[#F5F1E8] placeholder:text-[#787268] focus-visible:outline-none focus-visible:border-[#C8A97E] focus-visible:ring-1 focus-visible:ring-[#C8A97E]"
-                />
-                <button
-                  type="submit"
-                  className="whitespace-nowrap rounded-[6px] border border-[#F5F1E8]/22 bg-[#1A1916] hover:bg-[#23211D] px-5 py-2.5 text-[13px] font-semibold text-[#F5F1E8] transition-colors cursor-pointer"
-                >
-                  Verify &amp; Board
-                </button>
-              </form>
-
-              <AnimatePresence>
-                {scanResult && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    role="status"
-                    aria-live="polite"
-                    className={`rounded-[6px] border px-4 py-3 flex items-start justify-between gap-3 ${
-                      scanResult.kind === 'ok'
-                        ? 'border-[#7EC8A0]/40 bg-[#7EC8A0]/10 text-[#B6E5CB]'
-                        : scanResult.kind === 'warn'
-                          ? 'border-[#C8A97E]/40 bg-[#C8A97E]/10 text-[#E6CFA8]'
-                          : 'border-[#D98A6C]/45 bg-[#D98A6C]/12 text-[#F0B69F]'
-                    }`}
-                  >
-                    <div>
-                      <p className="text-[13.5px] font-semibold">{scanResult.title}</p>
-                      <p className="text-[12.5px] opacity-90 mt-0.5">{scanResult.detail}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setScanResult(null)}
-                      aria-label="Dismiss scan alert"
-                      className="p-1 opacity-75 hover:opacity-100 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Gate Checklist */}
-            <div className="rounded-[6px] border border-[#F5F1E8]/12 bg-[#131311] divide-y divide-[#F5F1E8]/10 overflow-hidden">
-              {gateBookings.length === 0 ? (
-                <div className="p-8 text-center text-[13.5px] text-[#8A8479]">
-                  No active passengers on this filter.
-                </div>
-              ) : (
-                gateBookings.map((b) => {
-                  const trip = tripMap[b.tripId]
-                  const canBoard = b.status === 'approved'
-                  return (
-                    <div
-                      key={b.id}
-                      className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#181714] transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2.5 flex-wrap">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-tabular text-[12px] font-semibold text-[#F5F1E8]">
+                            {b.passCode}
+                          </span>
                           <span className="text-[14.5px] font-semibold text-[#F5F1E8]">
                             {b.passengerName}
                           </span>
-                          <span className="font-mono-tabular text-[12px] text-[#8A8479]">
-                            {b.passCode}
+                          <span
+                            className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] px-2 py-0.5 rounded-[4px]"
+                            style={{
+                              backgroundColor: st.bg,
+                              color: st.color,
+                              border: `1px solid ${st.border}`,
+                            }}
+                          >
+                            {st.label}
                           </span>
-                          {!canBoard && (
-                            <span className="rounded-[4px] border border-[#C8A97E]/35 bg-[#C8A97E]/10 px-2 py-0.5 font-mono-tabular text-[11px] uppercase text-[#E6CFA8]">
-                              {b.status}
+                          <span
+                            className="font-mono-tabular text-[10.5px] px-2 py-0.5 rounded-[4px]"
+                            style={{
+                              backgroundColor: skin.pageBg,
+                              border: `1px solid ${skin.hairline}`,
+                              color: '#C8C3B8',
+                            }}
+                          >
+                            {b.paymentMode}
+                          </span>
+                          {b.manual && (
+                            <span className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[#9A948A]">
+                              Manual
                             </span>
                           )}
                         </div>
-                        <p className="font-mono-tabular text-[12px] text-[#B4AEA2] mt-0.5">
-                          {trip?.routeTitle} · {b.seats} {b.seats === 1 ? 'seat' : 'seats'} ·{' '}
-                          {b.pickupPoint} · {b.phone}
-                        </p>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#B4AEA2]">
+                          <span className="text-[#E5DFD3] font-medium">
+                            {trip?.routeTitle || 'Departure'}
+                          </span>
+                          <span>Pickup: {b.pickupPoint}</span>
+                          <span className="font-mono-tabular">
+                            {b.seats} seat{b.seats === 1 ? '' : 's'}
+                            {preset.paymentRequired ? ` · ${formatINR(b.amount)}` : ''}
+                          </span>
+                          <a
+                            href={`tel:${b.phone}`}
+                            className="inline-flex items-center gap-1 font-mono-tabular text-[#D4CEC2] hover:text-white"
+                          >
+                            <Phone className="w-3 h-3" style={{ color: accent.hex }} aria-hidden="true" />
+                            <span>{b.phone}</span>
+                          </a>
+                          {b.utr && (
+                            <span className="font-mono-tabular text-[11.5px] text-[#9A948A]">
+                              UTR: {b.utr}
+                            </span>
+                          )}
+                        </div>
+
+                        {b.payment_flagged && b.flag_note && (
+                          <p className="inline-flex items-center gap-1.5 text-[12px] text-[#F0B69F]">
+                            <Flag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{b.flag_note}</span>
+                          </p>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {!canBoard && (
-                          <button
-                            type="button"
-                            onClick={() => openProofModal(b)}
-                            className="whitespace-nowrap rounded-[6px] border border-[#F5F1E8]/16 px-3 py-2 text-[12px] font-medium text-[#D4CEC2] hover:text-[#F5F1E8] cursor-pointer"
-                          >
-                            Review First
-                          </button>
-                        )}
+                      <div className="shrink-0 flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={!canBoard}
-                          onClick={() => {
-                            toggleBoarded(b.id)
-                            showToast(
-                              b.boarded
-                                ? `Marked ${b.passengerName} not boarded.`
-                                : `Checked in ${b.passengerName} (${b.passCode}).`
-                            )
+                          onClick={() => setReviewBookingId(b.id)}
+                          className="w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] px-3.5 py-2 text-[12.5px] font-semibold cursor-pointer hover:opacity-92 transition-opacity"
+                          style={{
+                            backgroundColor:
+                              b.status === 'pending' || b.status === 'flagged'
+                                ? skin.ctaBg
+                                : skin.pageBg,
+                            color:
+                              b.status === 'pending' || b.status === 'flagged'
+                                ? skin.ctaInk
+                                : '#F5F1E8',
+                            border: `1px solid ${skin.hairlineStrong}`,
                           }}
-                          className={`whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border px-4 py-2 text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                            b.boarded
-                              ? 'border-[#7EC8A0]/45 bg-[#7EC8A0]/15 text-[#B6E5CB]'
-                              : 'border-[#F5F1E8]/20 bg-[#1B1A17] hover:bg-[#24221E] text-[#F5F1E8]'
-                          }`}
                         >
-                          <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>{b.boarded ? 'Boarded' : 'Check In'}</span>
+                          <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            {preset.paymentRequired ? 'Verify Proof' : 'Inspect Guest'}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -948,214 +857,75 @@ export default function DemoAdminPage() {
                 })
               )}
             </div>
-          </section>
+          </div>
         )}
+
+        {/* TAB 3: FLEET & DEPARTURES */}
+        {effectiveTab === 'fleet' && (
+          <AdminFleetTab
+            role={role}
+            onToast={showToast}
+            onSwitchToRefunds={() => setActiveTab('refunds')}
+          />
+        )}
+
+        {/* TAB 4: REFUNDS DESK */}
+        {effectiveTab === 'refunds' && <AdminRefundsTab role={role} onToast={showToast} />}
+
+        {/* TAB 5: GATE CHECK-IN */}
+        {effectiveTab === 'gate' && <AdminGateTab onToast={showToast} />}
+
+        {/* TAB 6: MANIFEST & COMMS */}
+        {effectiveTab === 'manifest' && <AdminManifestTab onToast={showToast} />}
       </main>
 
-      {/* =====================================================================
-          SIDE-BY-SIDE PAYMENT PROOF VERIFICATION MODAL
-         ===================================================================== */}
-      <AnimatePresence>
-        {reviewBooking && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-[2px] p-4 overscroll-contain"
-            onClick={() => setReviewBookingId('')}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="proof-modal-title"
-          >
-            <motion.div
-              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
-              transition={{ duration: 0.26, ease: EASE_EDITORIAL }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl max-h-[90svh] rounded-[6px] border border-[#F5F1E8]/16 bg-[#121210] text-[#F5F1E8] shadow-[0_32px_90px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
-            >
-              {/* Modal Header */}
-              <div className="px-6 py-4 border-b border-[#F5F1E8]/12 flex items-center justify-between gap-3 shrink-0">
-                <div>
-                  <p
-                    className="font-mono-tabular text-[11px] uppercase tracking-[0.14em]"
-                    style={{ color: accent.hex }}
-                  >
-                    Verification Desk · {reviewBooking.passCode}
-                  </p>
-                  <h2 id="proof-modal-title" className="font-editorial text-[26px] leading-tight">
-                    {reviewBooking.passengerName}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReviewBookingId('')}
-                  aria-label="Close verification modal"
-                  className="p-2 rounded-[6px] border border-[#F5F1E8]/14 text-[#B4AEA2] hover:text-[#F5F1E8] cursor-pointer"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* Side-by-Side Body */}
-              <div className="flex-1 overflow-y-auto overscroll-contain grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#F5F1E8]/12">
-                {/* Left Column: Payment Screenshot Preview */}
-                <div className="lg:col-span-6 p-6 bg-[#0D0D0C] flex flex-col items-center justify-center min-h-[260px]">
-                  {reviewBooking.proofUrl ? (
-                    <div className="w-full max-w-[320px] space-y-2.5">
-                      <img
-                        src={reviewBooking.proofUrl}
-                        alt={`Payment proof uploaded by ${reviewBooking.passengerName}`}
-                        width={320}
-                        height={426}
-                        className="w-full rounded-[6px] border border-[#F5F1E8]/16 bg-[#141412] shadow-2xl"
-                      />
-                      <p className="text-center font-mono-tabular text-[11.5px] text-[#8A8479]">
-                        {reviewBooking.utr
-                          ? `UTR / Ref: ${reviewBooking.utr}`
-                          : 'Uploaded payment screenshot'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="text-center max-w-xs space-y-2">
-                      <p
-                        className="font-mono-tabular text-[11.5px] uppercase tracking-[0.12em]"
-                        style={{ color: accent.hex }}
-                      >
-                        No Payment Required
-                      </p>
-                      <p className="text-[13.5px] text-[#B4AEA2] leading-relaxed">
-                        Complimentary guest shuttle reservation — no payment screenshot is collected
-                        under this preset.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Right Column: Passenger Record & Decisions */}
-                <div className="lg:col-span-6 p-6 flex flex-col justify-between gap-6">
-                  <div className="space-y-4">
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 text-[13px]">
-                      <div>
-                        <dt className="font-mono-tabular text-[11px] uppercase tracking-[0.1em] text-[#8A8479]">
-                          Route
-                        </dt>
-                        <dd className="font-mono-tabular text-[#F5F1E8] font-medium mt-0.5">
-                          {tripMap[reviewBooking.tripId]?.routeTitle || reviewBooking.tripId}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="font-mono-tabular text-[11px] uppercase tracking-[0.1em] text-[#8A8479]">
-                          Amount &amp; Seats
-                        </dt>
-                        <dd className="font-mono-tabular text-[#F5F1E8] font-semibold mt-0.5">
-                          {formatINR(reviewBooking.amount)} · {reviewBooking.seats}{' '}
-                          {reviewBooking.seats === 1 ? 'seat' : 'seats'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="font-mono-tabular text-[11px] uppercase tracking-[0.1em] text-[#8A8479]">
-                          Phone
-                        </dt>
-                        <dd className="font-mono-tabular text-[#E5DFD3] mt-0.5">
-                          {reviewBooking.phone}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="font-mono-tabular text-[11px] uppercase tracking-[0.1em] text-[#8A8479]">
-                          Pickup Point
-                        </dt>
-                        <dd className="text-[#E5DFD3] mt-0.5">{reviewBooking.pickupPoint}</dd>
-                      </div>
-                    </dl>
-
-                    <div className="pt-3 border-t border-[#F5F1E8]/10">
-                      <label
-                        htmlFor="admin-review-note"
-                        className="block font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#B4AEA2] mb-1.5"
-                      >
-                        Internal Note
-                      </label>
-                      <textarea
-                        id="admin-review-note"
-                        rows={2}
-                        value={reviewNote}
-                        onChange={(e) => setReviewNote(e.target.value)}
-                        placeholder="Add verification note, bank reference, or refund remark…"
-                        className="w-full rounded-[6px] border border-[#F5F1E8]/14 bg-[#171614] px-3 py-2 text-[13px] text-[#F5F1E8] placeholder:text-[#787268] focus-visible:outline-none focus-visible:border-[#C8A97E] focus-visible:ring-1 focus-visible:ring-[#C8A97E]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Three Crisp Verification Decisions */}
-                  <div className="space-y-2.5 pt-4 border-t border-[#F5F1E8]/10">
-                    <button
-                      id="btn-modal-approve"
-                      type="button"
-                      onClick={() => handleReviewAction('approved')}
-                      className="w-full whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-4 py-3 text-[13.5px] font-semibold transition-opacity hover:opacity-92 cursor-pointer"
-                      style={{ backgroundColor: accent.hex, color: accent.ink }}
-                    >
-                      <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Approve Booking</span>
-                    </button>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        id="btn-modal-flag"
-                        type="button"
-                        onClick={() => handleReviewAction('flagged')}
-                        className="whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#D98A6C]/40 bg-[#D98A6C]/10 hover:bg-[#D98A6C]/18 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#F0B69F] transition-colors cursor-pointer"
-                      >
-                        <Flag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Flag</span>
-                      </button>
-
-                      <button
-                        id="btn-modal-refund"
-                        type="button"
-                        onClick={() => handleReviewAction('refunded')}
-                        className="whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/18 bg-[#181714] hover:bg-[#22211D] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#D4CEC2] transition-colors cursor-pointer"
-                      >
-                        <Undo2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Mark Refunded</span>
-                      </button>
-                    </div>
-
-                    {reviewBooking.status === 'flagged' && (
-                      <p className="flex items-center gap-1.5 text-[12px] text-[#F0B69F] pt-1">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Currently flagged for manual callback verification.</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Spring Toast */}
+      {/* Non-blocking Action Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            transition={SPRING_SNAPPY}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-[6px] border border-[#F5F1E8]/18 bg-[#181714] px-4 py-2.5 text-[13px] font-medium text-[#F5F1E8] shadow-2xl whitespace-nowrap"
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 max-w-[400px] rounded-[6px] backdrop-blur-xl px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.75)] flex items-center gap-2.5 text-[13px] text-[#F5F1E8]"
+            style={{
+              backgroundColor: skin.glassBarBg,
+              border: `1px solid ${accent.hex}`,
+            }}
           >
-            {toast}
+            <Check className="w-4 h-4 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+            <span>{toast}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
+      {/* Modals & Drawers */}
       <BrandCustomizerDrawer open={customizerOpen} onClose={() => setCustomizerOpen(false)} />
+
+      <AnimatePresence>
+        {manualModalOpen && (
+          <ManualBookingModal
+            defaultTripId={tripFilter !== 'all' ? tripFilter : trips[0]?.id}
+            onClose={() => setManualModalOpen(false)}
+            onCreated={(created) =>
+              showToast(`Issued manual pass ${created.passCode} for ${created.passengerName}.`)
+            }
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {reviewBooking && (
+          <ProofVerificationModal
+            key={reviewBooking.id}
+            booking={reviewBooking}
+            trip={tripById[reviewBooking.tripId]}
+            onClose={() => setReviewBookingId(null)}
+            onToast={showToast}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
+  COACH_GALLERY_OPTIONS,
   DEMO_PRESETS,
   DEMO_STORAGE_KEY,
   PRESET_ORDER,
@@ -10,57 +11,83 @@ import {
 
 const DemoContext = createContext(null)
 
+function readPresetFromUrl() {
+  if (typeof window === 'undefined') return ''
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const p = (params.get('preset') || '').trim().toLowerCase()
+    return PRESET_ORDER.includes(p) ? p : ''
+  } catch {
+    return ''
+  }
+}
+
 function readStoredState() {
+  const urlPreset = readPresetFromUrl()
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY)
-    if (!raw) return createInitialDemoState()
+    if (!raw) return createInitialDemoState(urlPreset || 'treks')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) {
-      return createInitialDemoState()
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 2) {
+      return createInitialDemoState(urlPreset || 'treks')
     }
-    const base = createInitialDemoState()
-    const activePresetId = PRESET_ORDER.includes(parsed.activePresetId)
-      ? parsed.activePresetId
-      : 'treks'
+
+    const base = createInitialDemoState('treks')
+    const activePresetId =
+      urlPreset || (PRESET_ORDER.includes(parsed.activePresetId) ? parsed.activePresetId : 'treks')
+
+    const tripsByPreset = { ...base.tripsByPreset }
     const bookingsByPreset = { ...base.bookingsByPreset }
+    const showLiveSeatCountByPreset = { ...base.showLiveSeatCountByPreset }
     const myPassIdsByPreset = { ...base.myPassIdsByPreset }
+
     for (const id of PRESET_ORDER) {
+      if (Array.isArray(parsed.tripsByPreset?.[id])) {
+        tripsByPreset[id] = parsed.tripsByPreset[id]
+      }
       if (Array.isArray(parsed.bookingsByPreset?.[id])) {
         bookingsByPreset[id] = parsed.bookingsByPreset[id]
+      }
+      if (typeof parsed.showLiveSeatCountByPreset?.[id] === 'boolean') {
+        showLiveSeatCountByPreset[id] = parsed.showLiveSeatCountByPreset[id]
       }
       if (Array.isArray(parsed.myPassIdsByPreset?.[id])) {
         myPassIdsByPreset[id] = parsed.myPassIdsByPreset[id]
       }
     }
+
     return {
-      version: 1,
+      version: 2,
       brand: {
         name: String(parsed.brand?.name || base.brand.name).slice(0, 32),
         tagline: String(parsed.brand?.tagline || base.brand.tagline).slice(0, 72),
+        logoInitials: String(parsed.brand?.logoInitials || '').slice(0, 3),
+        logoImage: typeof parsed.brand?.logoImage === 'string' ? parsed.brand.logoImage : '',
         accentId: parsed.brand?.accentId || base.brand.accentId,
       },
       activePresetId,
+      tripsByPreset,
       bookingsByPreset,
+      showLiveSeatCountByPreset,
       myPassIdsByPreset,
     }
   } catch {
-    return createInitialDemoState()
+    return createInitialDemoState(urlPreset || 'treks')
   }
 }
 
 export function DemoProvider({ children }) {
   const [state, setState] = useState(() => readStoredState())
 
-  // Persist to localStorage whenever state updates
   useEffect(() => {
     try {
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state))
     } catch {
-      // Ignore quota failures when storing large custom image uploads
+      // Ignore storage quota errors if user uploads large custom images
     }
   }, [state])
 
-  // Keep multiple tabs (/ and /demo/admin) synchronized live
+  // Sync changes across open tabs (/ and /demo/admin)
   useEffect(() => {
     const onStorage = (event) => {
       if (event.key === DEMO_STORAGE_KEY) {
@@ -72,16 +99,21 @@ export function DemoProvider({ children }) {
   }, [])
 
   const accent = useMemo(() => getAccentById(state.brand.accentId), [state.brand.accentId])
+  const preset = DEMO_PRESETS[state.activePresetId] || DEMO_PRESETS.treks
+  const skin = preset.skin
 
-  // Apply dynamic brand accent CSS custom properties + document title
   useEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--wl-accent', accent.hex)
     root.style.setProperty('--wl-accent-rgb', accent.rgb)
     root.style.setProperty('--wl-accent-ink', accent.ink)
-  }, [accent])
+    root.style.setProperty('--wl-bg', skin.pageBg)
+  }, [accent, skin.pageBg])
 
-  const preset = DEMO_PRESETS[state.activePresetId] || DEMO_PRESETS.treks
+  const rawTrips = useMemo(
+    () => state.tripsByPreset[preset.id] || [],
+    [state.tripsByPreset, preset.id]
+  )
   const bookings = useMemo(
     () => state.bookingsByPreset[preset.id] || [],
     [state.bookingsByPreset, preset.id]
@@ -90,27 +122,46 @@ export function DemoProvider({ children }) {
     () => state.myPassIdsByPreset[preset.id] || [],
     [state.myPassIdsByPreset, preset.id]
   )
+  const showLiveSeatCount = state.showLiveSeatCountByPreset[preset.id] !== false
 
-  // Derive live seat occupancy per trip (refunded bookings release seats automatically)
-  const tripsWithOccupancy = useMemo(() => {
-    return preset.trips.map((trip) => {
+  // Reconcile live seat occupancy directly from active (non-refunded) bookings
+  const trips = useMemo(() => {
+    return rawTrips.map((trip) => {
       const activeBookings = bookings.filter(
         (b) => b.tripId === trip.id && b.status !== 'refunded'
       )
       const reservedSeats = activeBookings.reduce((sum, b) => sum + (Number(b.seats) || 0), 0)
-      const remainingSeats = Math.max(0, trip.capacity - reservedSeats)
+      const capacity = Math.max(1, Number(trip.capacity) || 20)
+      const remainingSeats = Math.max(0, capacity - reservedSeats)
       const boardedSeats = activeBookings
         .filter((b) => b.boarded)
         .reduce((sum, b) => sum + (Number(b.seats) || 0), 0)
+      const activeBookingCount = activeBookings.length
+      const occupancyPct = Math.min(100, Math.round((reservedSeats / capacity) * 100))
+      const effectiveShowLiveCount = showLiveSeatCount && trip.showLiveCount !== false
+
+      let availabilityLabel = 'Seats Open'
+      if (!trip.bookingsOpen) {
+        availabilityLabel = 'Bookings Closed'
+      } else if (remainingSeats === 0) {
+        availabilityLabel = 'Sold Out'
+      } else if (remainingSeats <= 4 || occupancyPct >= 80) {
+        availabilityLabel = 'Limited Seats'
+      }
+
       return {
         ...trip,
+        capacity,
         reservedSeats,
         remainingSeats,
         boardedSeats,
-        occupancyPct: Math.min(100, Math.round((reservedSeats / trip.capacity) * 100)),
+        activeBookingCount,
+        occupancyPct,
+        effectiveShowLiveCount,
+        availabilityLabel,
       }
     })
-  }, [preset.trips, bookings])
+  }, [rawTrips, bookings, showLiveSeatCount])
 
   const updateBrand = useCallback((patch) => {
     setState((prev) => ({
@@ -130,110 +181,413 @@ export function DemoProvider({ children }) {
     }))
   }, [])
 
+  const setGlobalShowLiveSeatCount = useCallback((enabled) => {
+    setState((prev) => ({
+      ...prev,
+      showLiveSeatCountByPreset: {
+        ...prev.showLiveSeatCountByPreset,
+        [prev.activePresetId]: Boolean(enabled),
+      },
+    }))
+  }, [])
+
+  // Fleet CRUD & Visibility
+  const addTrip = useCallback((tripInput) => {
+    const gallery =
+      COACH_GALLERY_OPTIONS.find((g) => g.id === tripInput.galleryId) || COACH_GALLERY_OPTIONS[0]
+    const id = `coach-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+    setState((prev) => {
+      const targetPreset = DEMO_PRESETS[prev.activePresetId] || DEMO_PRESETS.treks
+      const current = prev.tripsByPreset[targetPreset.id] || []
+      const newTrip = {
+        id,
+        originCode: String(tripInput.originCode || 'HYD').trim().toUpperCase(),
+        destinationCode: String(tripInput.destinationCode || 'DEST').trim().toUpperCase(),
+        routeTitle: String(tripInput.routeTitle || 'Origin → Destination').trim(),
+        corridor: String(tripInput.corridor || 'Direct Express').trim(),
+        departureDate: String(tripInput.departureDate || 'Sat, 27 Dec').trim(),
+        departureTime: String(tripInput.departureTime || '08:00 PM').trim(),
+        arrivalTime: String(tripInput.arrivalTime || '07:00 AM').trim(),
+        duration: String(tripInput.duration || '1h 30m').trim(),
+        vehicle: String(tripInput.vehicle || '22-Seater Executive AC Coach').trim(),
+        capacity: Math.max(4, Number(tripInput.capacity) || 22),
+        price: targetPreset.paymentRequired ? Math.max(0, Number(tripInput.price) || 0) : 0,
+        pickupPoints:
+          Array.isArray(tripInput.pickupPoints) && tripInput.pickupPoints.length > 0
+            ? tripInput.pickupPoints
+            : ['Main Pickup Gate'],
+        boardingGate: String(tripInput.boardingGate || 'Bay 01').trim(),
+        exteriorPhoto: tripInput.exteriorPhoto || gallery.exterior,
+        interiorPhoto: tripInput.interiorPhoto || gallery.interior,
+        specs: gallery.specs,
+        showLiveCount: tripInput.showLiveCount !== false,
+        bookingsOpen: tripInput.bookingsOpen !== false,
+      }
+      return {
+        ...prev,
+        tripsByPreset: {
+          ...prev.tripsByPreset,
+          [targetPreset.id]: [...current, newTrip],
+        },
+      }
+    })
+    return id
+  }, [])
+
+  const updateTrip = useCallback((tripId, patch) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      const list = prev.tripsByPreset[pid] || []
+      const gallery = patch.galleryId
+        ? COACH_GALLERY_OPTIONS.find((g) => g.id === patch.galleryId)
+        : null
+      return {
+        ...prev,
+        tripsByPreset: {
+          ...prev.tripsByPreset,
+          [pid]: list.map((t) =>
+            t.id === tripId
+              ? {
+                  ...t,
+                  ...patch,
+                  ...(gallery
+                    ? {
+                        exteriorPhoto: gallery.exterior,
+                        interiorPhoto: gallery.interior,
+                        specs: gallery.specs,
+                      }
+                    : {}),
+                }
+              : t
+          ),
+        },
+      }
+    })
+  }, [])
+
+  const deleteBusSafe = useCallback(
+    (tripId) => {
+      const activeBookings = bookings.filter(
+        (b) => b.tripId === tripId && b.status !== 'refunded'
+      )
+      if (activeBookings.length > 0) {
+        return {
+          ok: false,
+          activeCount: activeBookings.length,
+          error: `Cannot delete coach with ${activeBookings.length} active booking${
+            activeBookings.length === 1 ? '' : 's'
+          }. Cancel coach & queue refunds first.`,
+        }
+      }
+      setState((prev) => {
+        const pid = prev.activePresetId
+        return {
+          ...prev,
+          tripsByPreset: {
+            ...prev.tripsByPreset,
+            [pid]: (prev.tripsByPreset[pid] || []).filter((t) => t.id !== tripId),
+          },
+        }
+      })
+      return { ok: true }
+    },
+    [bookings]
+  )
+
+  const cancelCoachAndQueueRefunds = useCallback((tripId, reason = 'Departure cancelled by operator') => {
+    let affected = 0
+    setState((prev) => {
+      const pid = prev.activePresetId
+      const nextTrips = (prev.tripsByPreset[pid] || []).map((t) =>
+        t.id === tripId ? { ...t, bookingsOpen: false } : t
+      )
+      const nextBookings = (prev.bookingsByPreset[pid] || []).map((b) => {
+        if (b.tripId === tripId && b.status !== 'refunded') {
+          affected += 1
+          return {
+            ...b,
+            status: 'refunded',
+            boarded: false,
+            payment_flagged: false,
+            refund_sent: false,
+            note: b.note ? `${b.note} · ${reason}` : reason,
+          }
+        }
+        return b
+      })
+      return {
+        ...prev,
+        tripsByPreset: { ...prev.tripsByPreset, [pid]: nextTrips },
+        bookingsByPreset: { ...prev.bookingsByPreset, [pid]: nextBookings },
+      }
+    })
+    return affected
+  }, [])
+
+  // Booking & Verification Mutations
   const createBooking = useCallback(
-    ({ tripId, passengerName, phone, pickupPoint, seats, proofUrl = '', utr = '' }) => {
+    ({
+      tripId,
+      passengerName,
+      phone,
+      pickupPoint,
+      seats,
+      paymentMode,
+      proofUrl = '',
+      utr = '',
+      flightNote = '',
+      manual = false,
+      statusOverride,
+      note = '',
+    }) => {
       const targetPreset = DEMO_PRESETS[state.activePresetId] || DEMO_PRESETS.treks
-      const trip = targetPreset.trips.find((t) => t.id === tripId)
+      const trip = (state.tripsByPreset[targetPreset.id] || []).find((t) => t.id === tripId)
       if (!trip) return null
 
-      const seatCount = Math.max(1, Math.min(6, Number(seats) || 1))
+      const seatCount = Math.max(1, Math.min(8, Number(seats) || 1))
+      const mode = targetPreset.paymentRequired
+        ? paymentMode || targetPreset.paymentModes[0]
+        : 'Complimentary'
+      const amount = targetPreset.paymentRequired ? (Number(trip.price) || 0) * seatCount : 0
+      const resolvedStatus =
+        statusOverride || (targetPreset.paymentRequired && !manual ? 'pending' : 'approved')
+
       const newBooking = {
         id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         passCode: generatePassCode(targetPreset.id),
         tripId: trip.id,
         passengerName: passengerName.trim(),
         phone: phone.replace(/\D/g, '').slice(0, 10),
-        pickupPoint,
+        pickupPoint: pickupPoint || trip.pickupPoints[0] || 'Main Pickup',
         seats: seatCount,
-        amount: targetPreset.paymentRequired ? trip.price * seatCount : 0,
-        status: targetPreset.paymentRequired ? 'pending' : 'approved',
+        amount,
+        paymentMode: mode,
+        status: resolvedStatus,
+        payment_flagged: false,
+        flag_note: '',
         boarded: false,
-        utr: utr.trim(),
-        proofUrl,
+        utr: targetPreset.paymentRequired ? utr.trim() : '',
+        proofUrl: targetPreset.paymentRequired ? proofUrl : '',
+        refund_sent: false,
+        refunded_at: null,
+        refund_note: '',
+        refund_email_sent_at: null,
+        flightNote: flightNote.trim(),
+        manual: Boolean(manual),
         createdAt: new Date().toISOString(),
-        note: '',
+        note: note.trim(),
       }
 
       setState((prev) => {
-        const currentBookings = prev.bookingsByPreset[targetPreset.id] || []
-        const currentMyIds = prev.myPassIdsByPreset[targetPreset.id] || []
+        const pid = targetPreset.id
         return {
           ...prev,
           bookingsByPreset: {
             ...prev.bookingsByPreset,
-            [targetPreset.id]: [newBooking, ...currentBookings],
+            [pid]: [newBooking, ...(prev.bookingsByPreset[pid] || [])],
           },
-          myPassIdsByPreset: {
-            ...prev.myPassIdsByPreset,
-            [targetPreset.id]: [newBooking.id, ...currentMyIds],
-          },
+          myPassIdsByPreset: manual
+            ? prev.myPassIdsByPreset
+            : {
+                ...prev.myPassIdsByPreset,
+                [pid]: [newBooking.id, ...(prev.myPassIdsByPreset[pid] || [])],
+              },
         }
       })
 
       return newBooking
     },
-    [state.activePresetId]
+    [state.activePresetId, state.tripsByPreset]
   )
 
-  const updateBookingStatus = useCallback(
-    (bookingId, status, note) => {
-      const presetId = state.activePresetId
-      setState((prev) => {
-        const list = prev.bookingsByPreset[presetId] || []
-        return {
-          ...prev,
-          bookingsByPreset: {
-            ...prev.bookingsByPreset,
-            [presetId]: list.map((b) =>
-              b.id === bookingId
-                ? {
-                    ...b,
-                    status,
-                    boarded: status === 'refunded' ? false : b.boarded,
-                    note: note !== undefined ? note : b.note,
-                  }
-                : b
-            ),
-          },
-        }
-      })
-    },
-    [state.activePresetId]
-  )
+  const approveBooking = useCallback((bookingId, patch = {}) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId
+              ? {
+                  ...b,
+                  ...patch,
+                  status: 'approved',
+                  payment_flagged: false,
+                  flag_note: '',
+                }
+              : b
+          ),
+        },
+      }
+    })
+  }, [])
 
-  const toggleBoarded = useCallback(
-    (bookingId, forceValue) => {
-      const presetId = state.activePresetId
-      setState((prev) => {
-        const list = prev.bookingsByPreset[presetId] || []
-        return {
-          ...prev,
-          bookingsByPreset: {
-            ...prev.bookingsByPreset,
-            [presetId]: list.map((b) =>
-              b.id === bookingId
-                ? {
-                    ...b,
-                    boarded: typeof forceValue === 'boolean' ? forceValue : !b.boarded,
-                  }
-                : b
-            ),
-          },
-        }
-      })
-    },
-    [state.activePresetId]
-  )
+  const flagBooking = useCallback((bookingId, flagNote, patch = {}) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId
+              ? {
+                  ...b,
+                  ...patch,
+                  status: 'flagged',
+                  payment_flagged: true,
+                  flag_note: String(flagNote || '').trim() || 'Flagged for callback verification',
+                }
+              : b
+          ),
+        },
+      }
+    })
+  }, [])
+
+  const moveBookingToRefunds = useCallback((bookingId, note) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId
+              ? {
+                  ...b,
+                  status: 'refunded',
+                  boarded: false,
+                  payment_flagged: false,
+                  note: note !== undefined ? note : b.note,
+                }
+              : b
+          ),
+        },
+      }
+    })
+  }, [])
+
+  const updateBookingDetails = useCallback((bookingId, patch) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId ? { ...b, ...patch } : b
+          ),
+        },
+      }
+    })
+  }, [])
+
+  const deleteBookingSafe = useCallback((bookingId) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).filter((b) => b.id !== bookingId),
+        },
+        myPassIdsByPreset: {
+          ...prev.myPassIdsByPreset,
+          [pid]: (prev.myPassIdsByPreset[pid] || []).filter((id) => id !== bookingId),
+        },
+      }
+    })
+  }, [])
+
+  // Refunds Desk Mutations
+  const toggleRefundSent = useCallback((bookingId) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) => {
+            if (b.id !== bookingId) return b
+            const nextSent = !b.refund_sent
+            return {
+              ...b,
+              refund_sent: nextSent,
+              refunded_at: nextSent ? new Date().toISOString() : null,
+            }
+          }),
+        },
+      }
+    })
+  }, [])
+
+  const updateRefundNote = useCallback((bookingId, refundNote) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId ? { ...b, refund_note: refundNote } : b
+          ),
+        },
+      }
+    })
+  }, [])
+
+  const toggleRefundNotified = useCallback((bookingId) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId
+              ? {
+                  ...b,
+                  refund_email_sent_at: b.refund_email_sent_at ? null : new Date().toISOString(),
+                }
+              : b
+          ),
+        },
+      }
+    })
+  }, [])
+
+  // Gate Check-In Mutation
+  const toggleBoarded = useCallback((bookingId, forceValue) => {
+    setState((prev) => {
+      const pid = prev.activePresetId
+      return {
+        ...prev,
+        bookingsByPreset: {
+          ...prev.bookingsByPreset,
+          [pid]: (prev.bookingsByPreset[pid] || []).map((b) =>
+            b.id === bookingId
+              ? {
+                  ...b,
+                  boarded: typeof forceValue === 'boolean' ? forceValue : !b.boarded,
+                }
+              : b
+          ),
+        },
+      }
+    })
+  }, [])
 
   const resetDemo = useCallback(() => {
-    const fresh = createInitialDemoState()
+    const fresh = createInitialDemoState(state.activePresetId)
     setState(fresh)
     try {
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(fresh))
     } catch {
       // Ignore storage error
     }
-  }, [])
+  }, [state.activePresetId])
 
   const myBookings = useMemo(
     () => bookings.filter((b) => myPassIds.includes(b.id)),
@@ -246,13 +600,27 @@ export function DemoProvider({ children }) {
       accent,
       activePresetId: state.activePresetId,
       preset,
-      trips: tripsWithOccupancy,
+      skin,
+      trips,
       bookings,
       myBookings,
+      showLiveSeatCount,
       updateBrand,
       setActivePreset,
+      setGlobalShowLiveSeatCount,
+      addTrip,
+      updateTrip,
+      deleteBusSafe,
+      cancelCoachAndQueueRefunds,
       createBooking,
-      updateBookingStatus,
+      approveBooking,
+      flagBooking,
+      moveBookingToRefunds,
+      updateBookingDetails,
+      deleteBookingSafe,
+      toggleRefundSent,
+      updateRefundNote,
+      toggleRefundNotified,
       toggleBoarded,
       resetDemo,
     }),
@@ -261,13 +629,27 @@ export function DemoProvider({ children }) {
       accent,
       state.activePresetId,
       preset,
-      tripsWithOccupancy,
+      skin,
+      trips,
       bookings,
       myBookings,
+      showLiveSeatCount,
       updateBrand,
       setActivePreset,
+      setGlobalShowLiveSeatCount,
+      addTrip,
+      updateTrip,
+      deleteBusSafe,
+      cancelCoachAndQueueRefunds,
       createBooking,
-      updateBookingStatus,
+      approveBooking,
+      flagBooking,
+      moveBookingToRefunds,
+      updateBookingDetails,
+      deleteBookingSafe,
+      toggleRefundSent,
+      updateRefundNote,
+      toggleRefundNotified,
       toggleBoarded,
       resetDemo,
     ]

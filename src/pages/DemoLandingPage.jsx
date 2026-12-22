@@ -1,23 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowDown,
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'framer-motion'
+import {
   ArrowRight,
-  ArrowUpRight,
+  BusFront,
+  ChevronDown,
+  Clock,
+  Images,
   MapPin,
-  RotateCcw,
-  Shield,
+  Search,
+  ShieldCheck,
   SlidersHorizontal,
   Ticket,
 } from 'lucide-react'
-import { DEMO_PRESETS, PRESET_ORDER, formatINR } from '../data/demoPresets'
+import { PRESET_ORDER, formatINR } from '../data/demoPresets'
 import { useDemo } from '../context/DemoContext'
-import { EASE_EDITORIAL, SPRING_SNAPPY } from '../lib/motion'
-import TerrainCanvas3D from '../components/demo/TerrainCanvas3D'
-import EmbossedBoardingPass from '../components/demo/EmbossedBoardingPass'
+import { EASE_EDITORIAL } from '../lib/motion'
+import BrandMark from '../components/demo/BrandMark'
+import FloatingHeroPass from '../components/demo/FloatingHeroPass'
 import BrandCustomizerDrawer from '../components/demo/BrandCustomizerDrawer'
 import DemoBookingDrawer from '../components/demo/DemoBookingDrawer'
+import EmbossedBoardingPass from '../components/demo/EmbossedBoardingPass'
+import CoachMediaLightbox from '../components/demo/CoachMediaLightbox'
 
 export default function DemoLandingPage() {
   const {
@@ -25,704 +35,1033 @@ export default function DemoLandingPage() {
     accent,
     activePresetId,
     preset,
+    skin,
     trips,
     bookings,
     myBookings,
     setActivePreset,
     resetDemo,
   } = useDemo()
+
+  const [searchParams] = useSearchParams()
   const prefersReduced = useReducedMotion()
+  const heroRef = useRef(null)
 
   const [customizerOpen, setCustomizerOpen] = useState(false)
-  const [bookingTrip, setBookingTrip] = useState(null)
-  const [selectedPassId, setSelectedPassId] = useState('')
-  const [resetToast, setResetToast] = useState(false)
+  const [selectedQuickTripId, setSelectedQuickTripId] = useState('')
+  const [bookingTripId, setBookingTripId] = useState(null)
+  const [mediaTripId, setMediaTripId] = useState(null)
+  const [lookupQuery, setLookupQuery] = useState('')
+  const [activeLookupCode, setActiveLookupCode] = useState('')
+  const [resetNotice, setResetNotice] = useState(false)
 
-  // Keep page <title> and mobile browser chrome color synced with white-label demo
+  // Sync URL ?preset=treks|weddings|charters cleanly without fighting BrandCustomizerDrawer
+  const urlPreset = (searchParams.get('preset') || '').trim().toLowerCase()
+  const appliedUrlPresetRef = useRef(null)
+  useEffect(() => {
+    if (PRESET_ORDER.includes(urlPreset) && appliedUrlPresetRef.current !== urlPreset) {
+      appliedUrlPresetRef.current = urlPreset
+      setActivePreset(urlPreset)
+    }
+  }, [urlPreset, setActivePreset])
+
   useEffect(() => {
     document.title = `${brand.name || 'YOUR BRAND'} — ${preset.label}`
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', '#0C0C0B')
   }, [brand.name, preset.label])
 
-  const totalCapacity = useMemo(
-    () => trips.reduce((sum, t) => sum + t.capacity, 0),
-    [trips]
-  )
-  const totalOpen = useMemo(
-    () => trips.reduce((sum, t) => sum + t.remainingSeats, 0),
-    [trips]
+  // Signature scroll-down hero recession (100% GPU transform + opacity)
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  })
+  const heroScale = useTransform(scrollYProgress, [0, 1], [1, 0.96])
+  const heroY = useTransform(scrollYProgress, [0, 1], [0, -28])
+  const heroOpacity = useTransform(scrollYProgress, [0, 0.85, 1], [1, 0.82, 0.58])
+
+  const quickTrip = useMemo(() => {
+    return trips.find((t) => t.id === selectedQuickTripId) || trips[0] || null
+  }, [trips, selectedQuickTripId])
+
+  const activeBookingTrip = useMemo(
+    () => trips.find((t) => t.id === bookingTripId) || null,
+    [trips, bookingTripId]
   )
 
-  // Pick the active pass to preview on the 3D embossed pass section
-  const showcasedBooking = useMemo(() => {
-    if (selectedPassId) {
-      const found = bookings.find((b) => b.id === selectedPassId)
-      if (found) return found
+  const activeMediaTrip = useMemo(
+    () => trips.find((t) => t.id === mediaTripId) || null,
+    [trips, mediaTripId]
+  )
+
+  // My Pass lookup resolution
+  const quickLookupPills = useMemo(() => {
+    const mine = myBookings.map((b) => ({
+      code: b.passCode,
+      label: `${b.passCode} · Yours`,
+    }))
+    const sampleSet = new Set(mine.map((m) => m.code))
+    const seeded = (preset.sampleLookupCodes || [])
+      .filter((code) => !sampleSet.has(code) && bookings.some((b) => b.passCode === code))
+      .map((code) => ({ code, label: code }))
+    return [...mine, ...seeded].slice(0, 4)
+  }, [myBookings, preset.sampleLookupCodes, bookings])
+
+  const matchedPass = useMemo(() => {
+    const q = (lookupQuery || activeLookupCode).trim().toLowerCase()
+    if (q) {
+      const exact = bookings.find(
+        (b) =>
+          b.passCode.toLowerCase() === q ||
+          b.phone.toLowerCase() === q ||
+          b.passCode.toLowerCase().includes(q) ||
+          b.phone.includes(q) ||
+          b.passengerName.toLowerCase().includes(q)
+      )
+      if (exact) return exact
+      if (lookupQuery.trim()) return null
     }
-    if (myBookings.length > 0) return myBookings[0]
-    return bookings.find((b) => b.status === 'approved') || bookings[0] || null
-  }, [selectedPassId, bookings, myBookings])
+    if (myBookings[0]) return myBookings[0]
+    const defaultCode = preset.hero.floatingPass.code
+    return bookings.find((b) => b.passCode === defaultCode) || bookings[0] || null
+  }, [lookupQuery, activeLookupCode, bookings, myBookings, preset.hero.floatingPass.code])
 
-  const showcasedTrip = useMemo(() => {
-    if (!showcasedBooking) return trips[0]
-    return trips.find((t) => t.id === showcasedBooking.tripId) || trips[0]
-  }, [showcasedBooking, trips])
+  const matchedPassTrip = useMemo(() => {
+    if (!matchedPass) return trips[0] || null
+    return trips.find((t) => t.id === matchedPass.tripId) || trips[0] || null
+  }, [matchedPass, trips])
 
-  const scrollToSection = (id) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' })
+  const handleInspectPass = (code) => {
+    setLookupQuery('')
+    setActiveLookupCode(code)
+    document.getElementById('my-pass')?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' })
   }
 
-  const handleQuickReset = () => {
-    resetDemo()
-    setSelectedPassId('')
-    setResetToast(true)
-    setTimeout(() => setResetToast(false), 2200)
+  const handleScrollToDepartures = () => {
+    document
+      .getElementById('departures')
+      ?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' })
   }
+
+  const isGrotesk = skin.headingStyle === 'grotesk'
+  const isWedding = !preset.paymentRequired
 
   return (
-    <div className="min-h-svh bg-[#0C0C0B] text-[#F5F1E8] flex flex-col selection:bg-[#C8A97E]/25 selection:text-[#F5F1E8]">
-      <a
-        href="#departures"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[6px] focus:bg-[#F5F1E8] focus:px-3.5 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-[#0C0C0B]"
+    <div
+      className="min-h-svh text-[#F5F1E8] overflow-x-clip transition-colors duration-500"
+      style={{ backgroundColor: skin.pageBg }}
+    >
+      {/* Top Frosted Architectural Navbar — Single Real Client Storefront (NO Template Picker) */}
+      <header
+        className="fixed top-0 inset-x-0 z-40 backdrop-blur-xl transition-colors duration-300"
+        style={{
+          backgroundColor: skin.glassBg,
+          borderBottom: `1px solid ${skin.hairline}`,
+        }}
       >
-        Skip to upcoming departures
-      </a>
-
-      {/* =====================================================================
-          ARCHITECTURAL TOP NAVIGATION
-         ===================================================================== */}
-      <header className="sticky top-0 z-30 h-16 bg-[#0C0C0B]/88 backdrop-blur-md border-b border-[#F5F1E8]/12">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
-          {/* Left: White-label Monogram & Wordmark */}
-          <Link
-            to="/"
-            className="flex items-center gap-3 min-w-0 rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E]"
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Brand Identity */}
+          <a
+            href="#top"
+            className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-[4px]"
           >
+            <BrandMark brand={brand} accent={accent} size="md" />
             <span
-              aria-hidden="true"
-              className="w-7 h-7 rounded-[4px] border flex items-center justify-center font-mono-tabular text-[12px] font-semibold shrink-0"
-              style={{
-                borderColor: `rgba(${accent.rgb}, 0.55)`,
-                color: accent.hex,
-              }}
+              translate="no"
+              className="font-mono-tabular text-[13px] sm:text-[13.5px] font-semibold uppercase tracking-[0.16em] text-[#F5F1E8] truncate"
             >
-              {brand.name.trim().charAt(0).toUpperCase() || 'Y'}
+              {brand.name || 'YOUR BRAND'}
             </span>
-            <div className="min-w-0">
-              <span
-                translate="no"
-                className="block font-mono-tabular text-[13px] font-semibold tracking-[0.16em] uppercase text-[#F5F1E8] truncate"
-              >
-                {brand.name || 'YOUR BRAND'}
-              </span>
-              <span className="hidden xl:block text-[11.5px] text-[#8A8479] truncate">
-                {brand.tagline}
-              </span>
-            </div>
-          </Link>
+          </a>
 
-          {/* Center: Discreet Preset Switcher (Desktop) */}
-          <nav
-            aria-label="Service presets"
-            className="hidden lg:flex items-center h-full gap-1"
-          >
-            {PRESET_ORDER.map((id) => {
-              const item = DEMO_PRESETS[id]
-              const active = activePresetId === id
-              return (
-                <button
-                  key={id}
-                  id={`header-preset-${id}`}
-                  type="button"
-                  aria-current={active ? 'true' : undefined}
-                  onClick={() => {
-                    setActivePreset(id)
-                    setSelectedPassId('')
-                  }}
-                  className={`relative h-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] cursor-pointer ${
-                    active ? 'text-[#F5F1E8]' : 'text-[#8A8479] hover:text-[#D4CEC2]'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {active && (
-                    <motion.span
-                      layoutId="header-preset-indicator"
-                      transition={SPRING_SNAPPY}
-                      aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0 h-[1.5px]"
-                      style={{ backgroundColor: accent.hex }}
-                    />
-                  )}
-                </button>
-              )
-            })}
+          {/* Clean Client Navigation */}
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-[13.5px]">
+            <a
+              href="#departures"
+              className="text-[#D4CEC2] hover:text-white transition-colors whitespace-nowrap"
+            >
+              {preset.nav.departures}
+            </a>
+            <a
+              href="#fleet"
+              className="text-[#D4CEC2] hover:text-white transition-colors whitespace-nowrap"
+            >
+              {preset.nav.fleet}
+            </a>
+            <a
+              href="#my-pass"
+              className="text-[#D4CEC2] hover:text-white transition-colors whitespace-nowrap"
+            >
+              {preset.nav.pass}
+            </a>
+            <Link
+              to={`/demo/admin?preset=${activePresetId}`}
+              className="text-[#D4CEC2] hover:text-white transition-colors whitespace-nowrap"
+            >
+              {preset.nav.admin}
+            </Link>
           </nav>
 
-          {/* Right: Customize Brand, Pass Jump, Admin Demo */}
+          {/* Right Utilities: Mobile Admin Link + Discreet Customize Brand Icon Button */}
           <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to={`/demo/admin?preset=${activePresetId}`}
+              className="md:hidden whitespace-nowrap rounded-[6px] px-2.5 py-1.5 text-[12px] font-medium text-[#E5DFD3] hover:text-white transition-colors"
+              style={{ border: `1px solid ${skin.hairline}` }}
+            >
+              {preset.nav.admin}
+            </Link>
+
             <button
-              id="btn-customize-brand"
+              id="btn-open-customizer"
               type="button"
               onClick={() => setCustomizerOpen(true)}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] hover:bg-[#1B1A17] hover:border-[#F5F1E8]/28 px-2.5 sm:px-3 py-2 text-[12.5px] font-medium text-[#E5DFD3] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] cursor-pointer"
+              aria-label="Customize Brand and Presets"
+              title="Customize Brand"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[6px] p-2 sm:px-2.5 sm:py-2 text-[#D4CEC2] hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/65"
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.04)',
+                border: `1px solid ${skin.hairline}`,
+              }}
             >
-              <SlidersHorizontal
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: accent.hex }}
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">Customize Brand</span>
-              <span className="sm:hidden">Brand</span>
+              <SlidersHorizontal className="w-4 h-4 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+              <span className="hidden lg:inline font-mono-tabular text-[11px] uppercase tracking-[0.1em]">
+                Customize
+              </span>
             </button>
-
-            <button
-              id="btn-jump-pass"
-              type="button"
-              onClick={() => scrollToSection('boarding-pass')}
-              className="hidden sm:inline-flex whitespace-nowrap items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/14 bg-[#141412] hover:bg-[#1B1A17] hover:border-[#F5F1E8]/28 px-3 py-2 text-[12.5px] font-medium text-[#E5DFD3] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] cursor-pointer"
-            >
-              <Ticket className="w-3.5 h-3.5 shrink-0 text-[#B4AEA2]" aria-hidden="true" />
-              <span>Pass</span>
-              {myBookings.length > 0 && (
-                <span
-                  className="font-mono-tabular text-[11px] font-semibold px-1.5 rounded-[3px]"
-                  style={{ backgroundColor: accent.hex, color: accent.ink }}
-                >
-                  {myBookings.length}
-                </span>
-              )}
-            </button>
-
-            <Link
-              id="nav-demo-admin"
-              to="/demo/admin"
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] border border-[#F5F1E8]/20 bg-[#171614] hover:bg-[#201F1B] hover:border-[#F5F1E8]/36 px-2.5 sm:px-3.5 py-2 text-[12.5px] font-medium text-[#F5F1E8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E]"
-            >
-              <Shield
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: accent.hex }}
-                aria-hidden="true"
-              />
-              <span>Admin Demo</span>
-            </Link>
           </div>
         </div>
       </header>
 
-      <main className="flex-1">
-        {/* =====================================================================
-            SECTION 1: FULL-BLEED 3D MATTE-BASALT TOPOGRAPHIC HERO (100svh)
-           ===================================================================== */}
-        <section
-          aria-label="Featured corridor"
-          className="relative min-h-[calc(100svh-4rem)] flex flex-col justify-between overflow-hidden border-b border-[#F5F1E8]/12"
+      {/* FULL-BLEED LIVING HERO (100svh) WITH SCROLL-DOWN RECESSION */}
+      <section id="top" ref={heroRef} className="relative min-h-[100svh] flex flex-col">
+        <motion.div
+          style={
+            prefersReduced
+              ? undefined
+              : {
+                  scale: heroScale,
+                  y: heroY,
+                  opacity: heroOpacity,
+                }
+          }
+          className="relative flex-1 min-h-[100svh] flex flex-col justify-between overflow-hidden origin-top"
         >
-          {/* Real Interactive Three.js Basalt Relief & Champagne Route Arc */}
-          <TerrainCanvas3D heroRoute={preset.heroRoute} accentHex={accent.hex} />
+          {/* Full-Bleed Photographic Background with Ambient Drift */}
+          <div className="absolute inset-0 z-0 overflow-hidden bg-black">
+            <AnimatePresence mode="sync" initial={false}>
+              <motion.img
+                key={skin.heroImage}
+                src={skin.heroImage}
+                alt={skin.heroImageAlt}
+                initial={{ opacity: 0.2 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.65, ease: EASE_EDITORIAL }}
+                className="hero-ken-burns absolute inset-0 w-full h-full object-cover"
+                style={{ objectPosition: skin.heroObjectPos }}
+              />
+            </AnimatePresence>
 
-          {/* Architectural film grain overlay */}
-          <div aria-hidden="true" className="wl-grain pointer-events-none absolute inset-0 z-10" />
+            {/* Directional Editorial Scrim for crisp headline contrast */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{ background: skin.heroScrim }}
+            />
+            {/* Bottom vignette into page surface */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-56"
+              style={{
+                background: `linear-gradient(to top, ${skin.pageBg} 0%, rgba(0,0,0,0.45) 55%, transparent 100%)`,
+              }}
+            />
+          </div>
 
-          {/* Hero Foreground Copy */}
-          <div className="relative z-20 flex-1 flex items-center">
-            <div className="max-w-7xl mx-auto w-full px-5 sm:px-8 py-14 sm:py-16 lg:py-20">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={preset.id}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+          {/* Hero Foreground Content */}
+          <div className="relative z-10 flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-28 pb-5 sm:pb-6 flex flex-col justify-between gap-5 sm:gap-8">
+            {/* Upper Split: Headline Left + Floating Frosted QR Pass Lower-Right */}
+            <div className="my-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-end pt-2 sm:pt-6">
+              <div className="lg:col-span-7 xl:col-span-7 max-w-[650px]">
+                <motion.p
+                  key={`tag-${activePresetId}`}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                  transition={{ duration: 0.42, ease: EASE_EDITORIAL }}
-                  className="max-w-2xl space-y-6"
-                >
-                  {/* Quiet Preset Meta Line */}
-                  <div className="inline-flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: accent.hex }}
-                    />
-                    <span className="font-mono-tabular text-[12px] uppercase tracking-[0.14em] text-[#D4CEC2]">
-                      {preset.categoryMeta}
-                    </span>
-                  </div>
-
-                  {/* Editorial High-Contrast Serif Headline */}
-                  <h1 className="font-editorial text-[clamp(3rem,6.2vw,5.15rem)] leading-[0.94] tracking-[-0.025em] font-normal text-[#F5F1E8] [text-wrap:balance]">
-                    <span className="block">{preset.headlineTop}</span>
-                    <span className="block italic font-normal" style={{ color: accent.hex }}>
-                      {preset.headlineItalic}
-                    </span>
-                  </h1>
-
-                  {/* Plain, Concrete Opening Copy */}
-                  <p className="max-w-[490px] text-[15.5px] sm:text-[16.5px] leading-[1.65] text-[#CBC5B9] [text-wrap:pretty]">
-                    {preset.subcopy}
-                  </p>
-
-                  {/* Architectural 6px Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      id="hero-reserve-btn"
-                      type="button"
-                      onClick={() => scrollToSection('departures')}
-                      className="group whitespace-nowrap inline-flex items-center justify-center gap-2.5 rounded-[6px] px-6 py-3.5 text-[13.5px] font-semibold active:scale-[0.98] transition-[opacity,transform] duration-150 hover:opacity-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F1E8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0C0C0B] cursor-pointer"
-                      style={{ backgroundColor: accent.hex, color: accent.ink }}
-                    >
-                      <span>{preset.paymentRequired ? 'Reserve a Seat' : 'Reserve Guest Seat'}</span>
-                      <ArrowRight
-                        className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </button>
-
-                    <button
-                      id="hero-inspect-pass-btn"
-                      type="button"
-                      onClick={() => scrollToSection('boarding-pass')}
-                      className="whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] border border-[#F5F1E8]/20 bg-[#0C0C0B]/60 hover:bg-[#171614] hover:border-[#F5F1E8]/36 backdrop-blur-sm px-5 py-3.5 text-[13.5px] font-medium text-[#F5F1E8] active:scale-[0.98] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] cursor-pointer"
-                    >
-                      <span>Inspect QR Pass</span>
-                    </button>
-                  </div>
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </div>
-
-          {/* Razor-Thin Bottom Architectural Status Rail */}
-          <div className="relative z-20 border-t border-[#F5F1E8]/12 bg-[#0C0C0B]/88 backdrop-blur-md">
-            <div className="max-w-7xl mx-auto px-5 sm:px-8">
-              <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-[#F5F1E8]/10">
-                <div className="py-3.5 pr-4">
-                  <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-                    Featured Route
-                  </p>
-                  <p className="font-mono-tabular text-[13px] font-semibold text-[#F5F1E8] mt-0.5 truncate">
-                    {preset.heroRoute.originCode} → {preset.heroRoute.destinationCode}
-                  </p>
-                </div>
-
-                <div className="hidden md:block py-3.5 px-5">
-                  <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-                    Booking Mode
-                  </p>
-                  <p className="text-[13px] font-medium text-[#E5DFD3] mt-0.5 truncate">
-                    {preset.pricingLabel}
-                  </p>
-                </div>
-
-                <div className="hidden md:block py-3.5 px-5">
-                  <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-                    Live Inventory
-                  </p>
-                  <p className="font-mono-tabular text-[13px] font-semibold mt-0.5">
-                    <span style={{ color: accent.hex }}>{totalOpen}</span>{' '}
-                    <span className="text-[#B4AEA2] font-normal">
-                      / {totalCapacity} seats open
-                    </span>
-                  </p>
-                </div>
-
-                <div className="py-3.5 pl-4 md:pl-5 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('departures')}
-                    className="group whitespace-nowrap inline-flex items-center gap-1.5 font-mono-tabular text-[12px] uppercase tracking-[0.1em] text-[#F5F1E8] hover:opacity-80 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] rounded-[4px]"
-                  >
-                    <span>View {trips.length} Departures</span>
-                    <ArrowDown
-                      className="w-3.5 h-3.5 shrink-0 transition-transform duration-150 group-hover:translate-y-0.5"
-                      style={{ color: accent.hex }}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* =====================================================================
-            SECTION 2: LIVE UPCOMING DEPARTURES GRID
-           ===================================================================== */}
-        <section
-          id="departures"
-          aria-labelledby="departures-heading"
-          className="scroll-mt-20 border-b border-[#F5F1E8]/12 py-16 sm:py-24"
-        >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            {/* Mobile & Tablet Preset Switcher */}
-            <div className="lg:hidden mb-8">
-              <p className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[#8A8479] mb-2.5">
-                Switch Industry Preset
-              </p>
-              <div
-                role="tablist"
-                aria-label="Demo preset selector"
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-[6px] border border-[#F5F1E8]/12 bg-[#131311]"
-              >
-                {PRESET_ORDER.map((id) => {
-                  const item = DEMO_PRESETS[id]
-                  const active = activePresetId === id
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => {
-                        setActivePreset(id)
-                        setSelectedPassId('')
-                      }}
-                      className={`rounded-[4px] py-2 px-2 text-[12px] font-semibold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
-                        active ? 'text-[#0C0C0B]' : 'text-[#B4AEA2] hover:text-[#F5F1E8]'
-                      }`}
-                      style={active ? { backgroundColor: accent.hex, color: accent.ink } : undefined}
-                    >
-                      {item.shortLabel}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Section Header */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10">
-              <div>
-                <p
-                  className="font-mono-tabular text-[12px] uppercase tracking-[0.14em]"
+                  transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
+                  className="font-mono-tabular text-[11px] sm:text-[12px] uppercase tracking-[0.16em] mb-3 sm:mb-4 flex items-center gap-2.5"
                   style={{ color: accent.hex }}
                 >
-                  {preset.label} · Scheduled Fleet
-                </p>
-                <h2
-                  id="departures-heading"
-                  className="mt-2 font-editorial text-[clamp(2.35rem,4.8vw,3.5rem)] leading-[0.98] tracking-[-0.02em] text-[#F5F1E8] [text-wrap:balance]"
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-5 h-[1px]"
+                    style={{ backgroundColor: accent.hex }}
+                  />
+                  <span>{brand.tagline || preset.description}</span>
+                </motion.p>
+
+                {/* Masked Line-by-Line Hero Headline */}
+                <h1
+                  key={`h1-${activePresetId}`}
+                  className={`text-[#F5F1E8] ${
+                    isGrotesk
+                      ? 'font-sans font-semibold text-[38px] sm:text-[56px] lg:text-[64px] leading-[1.03] tracking-[-0.035em]'
+                      : 'font-editorial font-medium text-[44px] sm:text-[66px] lg:text-[78px] leading-[0.95] tracking-[-0.02em]'
+                  }`}
                 >
-                  Upcoming{' '}
-                  <span className="italic font-normal" style={{ color: accent.hex }}>
-                    departures.
+                  <span className="block overflow-hidden pb-1">
+                    <motion.span
+                      className="block"
+                      initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ duration: 0.55, ease: EASE_EDITORIAL }}
+                    >
+                      {preset.hero.headlineTop}
+                    </motion.span>
                   </span>
-                </h2>
+                  <span className="block overflow-hidden pb-1">
+                    <motion.span
+                      className={`block ${isGrotesk ? '' : 'italic font-normal'}`}
+                      initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ duration: 0.58, delay: 0.08, ease: EASE_EDITORIAL }}
+                    >
+                      {preset.hero.headlineBottom.replace(/\.$/, '')}
+                      <span style={{ color: accent.hex }}>.</span>
+                    </motion.span>
+                  </span>
+                </h1>
+
+                <motion.p
+                  key={`sub-${activePresetId}`}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.16, ease: EASE_EDITORIAL }}
+                  className="mt-3.5 sm:mt-5 text-[14.5px] sm:text-[16px] leading-relaxed text-[#E5E0D6] max-w-[540px] text-pretty"
+                >
+                  {preset.hero.subcopy}
+                </motion.p>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.22, ease: EASE_EDITORIAL }}
+                  className="mt-5 sm:mt-7 flex flex-wrap items-center gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={handleScrollToDepartures}
+                    className="whitespace-nowrap inline-flex items-center gap-2.5 rounded-[6px] px-5 sm:px-6 py-3 sm:py-3.5 text-[13.5px] sm:text-[14px] font-semibold shadow-[0_14px_34px_rgba(0,0,0,0.45)] active:scale-[0.98] transition-[opacity,transform] duration-150 hover:opacity-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                    style={{
+                      backgroundColor: skin.ctaBg,
+                      color: skin.ctaInk,
+                    }}
+                  >
+                    <span>{preset.hero.ctaLabel}</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  <a
+                    href="#my-pass"
+                    className="whitespace-nowrap inline-flex items-center gap-2 rounded-[6px] px-4 py-3 sm:py-3.5 text-[13.5px] font-medium text-[#F5F1E8] backdrop-blur-md transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    style={{
+                      backgroundColor: 'rgba(12, 14, 14, 0.45)',
+                      border: `1px solid ${skin.hairlineStrong}`,
+                    }}
+                  >
+                    <Ticket className="w-4 h-4 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+                    <span>{preset.nav.pass}</span>
+                  </a>
+                </motion.div>
               </div>
 
-              <div className="flex items-center gap-4 text-[13px] text-[#B4AEA2]">
-                <span className="font-mono-tabular">
-                  <strong className="text-[#F5F1E8] font-semibold">{totalOpen}</strong> seats
-                  available across {trips.length} coaches
-                </span>
-                <span className="hidden sm:inline text-[#F5F1E8]/20" aria-hidden="true">
-                  |
-                </span>
-                <Link
-                  to="/demo/admin"
-                  className="hidden sm:inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#F5F1E8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E] rounded-[4px]"
-                >
-                  <span>Live Manifest</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" style={{ color: accent.hex }} aria-hidden="true" />
-                </Link>
+              {/* Lower-Right Floating Frosted-Glass QR Boarding Pass */}
+              <div className="lg:col-span-5 xl:col-span-5 flex lg:justify-end">
+                <FloatingHeroPass
+                  preset={preset}
+                  skin={skin}
+                  accent={accent}
+                  brandName={brand.name || 'YOUR BRAND'}
+                  onInspectPass={handleInspectPass}
+                />
               </div>
             </div>
 
-            {/* Architectural Departure Cards Grid */}
-            <AnimatePresence mode="wait" initial={false}>
+            {/* Anchored Frosted-Glass Quick-Booking / RSVP Bar */}
+            {quickTrip && (
               <motion.div
-                key={preset.id}
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+                transition={{ duration: 0.55, delay: 0.26, ease: EASE_EDITORIAL }}
+                className="w-full rounded-[8px] backdrop-blur-2xl p-3 sm:p-4 shadow-[0_24px_60px_rgba(0,0,0,0.62)]"
+                style={{
+                  backgroundColor: skin.glassBarBg,
+                  border: `1px solid ${skin.hairlineStrong}`,
+                }}
               >
-                {trips.map((trip) => {
-                  const soldOut = trip.remainingSeats === 0
-                  return (
-                    <article
-                      key={trip.id}
-                      className="rounded-[6px] bg-[#131311] border border-[#F5F1E8]/12 hover:border-[#F5F1E8]/26 transition-[border-color] duration-200 flex flex-col justify-between overflow-hidden"
+                <div className="grid grid-cols-2 md:grid-cols-12 gap-3 sm:gap-4 items-center">
+                  {/* Route Selector */}
+                  <div className="col-span-2 md:col-span-4 min-w-0">
+                    <label
+                      htmlFor="hero-quick-route"
+                      className="block font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#A49E93] mb-1"
                     >
-                      <div className="p-6 space-y-5">
-                        {/* Card Top Strip: Date + Remaining Seats */}
-                        <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#F5F1E8]/10">
-                          <span className="font-mono-tabular text-[12px] text-[#B4AEA2] whitespace-nowrap">
-                            {trip.departureDate}
-                          </span>
+                      Route
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="hero-quick-route"
+                        value={quickTrip.id}
+                        onChange={(e) => setSelectedQuickTripId(e.target.value)}
+                        className="w-full appearance-none rounded-[6px] pl-3 pr-8 py-2 text-[13px] sm:text-[13.5px] font-semibold text-[#F5F1E8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/65 cursor-pointer"
+                        style={{
+                          backgroundColor: 'rgba(255,255,255,0.06)',
+                          border: `1px solid ${skin.hairline}`,
+                        }}
+                      >
+                        {trips.map((t) => (
+                          <option key={t.id} value={t.id} className="bg-[#121210] text-[#F5F1E8]">
+                            {t.routeTitle}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-[#B4AEA2] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Departure Slot */}
+                  <div className="col-span-1 md:col-span-3 min-w-0 md:pl-4 md:border-l md:border-white/10">
+                    <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#A49E93]">
+                      {isWedding ? 'Shuttle Timing' : 'Departure Slot'}
+                    </p>
+                    <p className="font-mono-tabular text-[12.5px] sm:text-[13.5px] font-semibold text-[#F5F1E8] mt-0.5 truncate">
+                      {quickTrip.departureDate} · {quickTrip.departureTime}
+                    </p>
+                    <p className="text-[11px] sm:text-[11.5px] text-[#B4AEA2] truncate mt-0.5">
+                      {quickTrip.vehicle}
+                    </p>
+                  </div>
+
+                  {/* Live Seat Counter (Respects showLiveSeatCount Toggle) */}
+                  <div className="col-span-1 md:col-span-3 min-w-0 md:pl-4 md:border-l md:border-white/10">
+                    <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#A49E93]">
+                      {quickTrip.effectiveShowLiveCount
+                        ? 'Live Seats'
+                        : 'Availability'}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor:
+                            !quickTrip.bookingsOpen || quickTrip.remainingSeats === 0
+                              ? '#D98A6C'
+                              : '#4ADE80',
+                        }}
+                      />
+                      <span
+                        id="hero-quick-seats-status"
+                        className="font-mono-tabular text-[12.5px] sm:text-[13.5px] font-semibold text-[#F5F1E8] truncate"
+                      >
+                        {!quickTrip.bookingsOpen
+                          ? 'Bookings Closed'
+                          : quickTrip.remainingSeats === 0
+                            ? 'Sold Out'
+                            : quickTrip.effectiveShowLiveCount
+                              ? `${quickTrip.remainingSeats} of ${quickTrip.capacity} Open`
+                              : quickTrip.availabilityLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-[11.5px] text-[#B4AEA2] truncate mt-0.5">
+                      {isWedding
+                        ? 'Complimentary · Hosted'
+                        : `${formatINR(quickTrip.price)} per seat`}
+                    </p>
+                  </div>
+
+                  {/* Action CTA */}
+                  <div className="col-span-2 md:col-span-2 flex md:justify-end">
+                    <button
+                      id="btn-hero-quick-book"
+                      type="button"
+                      disabled={!quickTrip.bookingsOpen || quickTrip.remainingSeats === 0}
+                      onClick={() => setBookingTripId(quickTrip.id)}
+                      className="w-full md:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-5 py-2.5 sm:py-3 text-[13.5px] font-semibold active:scale-[0.98] transition-[opacity,transform] duration-150 hover:opacity-92 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                      style={{
+                        backgroundColor: skin.ctaBg,
+                        color: skin.ctaInk,
+                      }}
+                    >
+                      <span>
+                        {!quickTrip.bookingsOpen
+                          ? 'Closed'
+                          : quickTrip.remainingSeats === 0
+                            ? 'Full'
+                            : preset.hero.quickBarAction}
+                      </span>
+                      {quickTrip.bookingsOpen && quickTrip.remainingSeats > 0 && (
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </div>
+        </motion.div>
+      </section>
+
+      {/* SECTION 1: UPCOMING DEPARTURES (STAGGERED SPRING CARDS) */}
+      <section
+        id="departures"
+        className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-22"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <div>
+            <p
+              className="font-mono-tabular text-[11px] uppercase tracking-[0.16em]"
+              style={{ color: accent.hex }}
+            >
+              {isWedding
+                ? 'Hosted Hospitality Transfers'
+                : activePresetId === 'charters'
+                  ? 'Scheduled Shuttle Dispatch'
+                  : 'Confirmed Overnight Departures'}
+            </p>
+            <h2
+              className={`mt-2 text-[#F5F1E8] ${
+                isGrotesk
+                  ? 'font-sans font-semibold text-[30px] sm:text-[38px] tracking-[-0.03em]'
+                  : 'font-editorial font-medium text-[36px] sm:text-[46px] leading-[1.02]'
+              }`}
+            >
+              {isWedding
+                ? 'Upcoming Celebration Shuttles'
+                : activePresetId === 'charters'
+                  ? 'Active Commute & Airport Routes'
+                  : 'Upcoming Departures'}
+            </h2>
+          </div>
+
+          <p className="font-mono-tabular text-[12px] text-[#A49E93] max-w-[340px]">
+            {isWedding
+              ? 'Select a transfer slot below to receive your instant guest QR pass.'
+              : 'Live inventory synced directly with operations and boarding gate check-in.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {trips.map((trip, index) => {
+            const canBook = trip.bookingsOpen && trip.remainingSeats > 0
+            return (
+              <motion.article
+                key={trip.id}
+                data-trip-id={trip.id}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{
+                  duration: 0.45,
+                  delay: Math.min(index * 0.08, 0.24),
+                  ease: EASE_EDITORIAL,
+                }}
+                className="group rounded-[8px] overflow-hidden flex flex-col backdrop-blur-xl shadow-[0_20px_50px_-24px_rgba(0,0,0,0.75)] transition-colors duration-200"
+                style={{
+                  backgroundColor: skin.surfaceBg,
+                  border: `1px solid ${skin.hairline}`,
+                }}
+              >
+                {/* Coach Visual Preview Strip */}
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-black">
+                  <img
+                    src={trip.exteriorPhoto}
+                    alt={`${trip.vehicle} for ${trip.routeTitle}`}
+                    className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
+                  />
+
+                  {/* Top-left Availability Pill */}
+                  <span
+                    className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-[4px] backdrop-blur-md px-2.5 py-1 font-mono-tabular text-[10.5px] uppercase tracking-[0.09em] font-semibold"
+                    style={{
+                      backgroundColor: 'rgba(12, 14, 14, 0.72)',
+                      border: `1px solid ${skin.hairline}`,
+                      color: !canBook ? '#F0B69F' : '#B6E5CB',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: !canBook ? '#D98A6C' : '#4ADE80' }}
+                    />
+                    {trip.effectiveShowLiveCount
+                      ? canBook
+                        ? `${trip.remainingSeats} Left`
+                        : trip.availabilityLabel
+                      : trip.availabilityLabel}
+                  </span>
+
+                  {/* Top-right View Coach Button */}
+                  <button
+                    type="button"
+                    onClick={() => setMediaTripId(trip.id)}
+                    className="absolute top-3 right-3 whitespace-nowrap inline-flex items-center gap-1.5 rounded-[4px] backdrop-blur-md px-2.5 py-1 text-[11.5px] font-medium text-[#F5F1E8] hover:bg-white/20 transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: 'rgba(12, 14, 14, 0.68)',
+                      border: `1px solid ${skin.hairlineStrong}`,
+                    }}
+                  >
+                    <Images className="w-3.5 h-3.5" style={{ color: accent.hex }} aria-hidden="true" />
+                    <span>View Coach</span>
+                  </button>
+
+                  {/* Bottom vehicle overlay */}
+                  <div className="absolute inset-x-3.5 bottom-3 flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium text-[#EFECE4] truncate">
+                      {trip.vehicle}
+                    </span>
+                    <span className="font-mono-tabular text-[11px] text-[#C8C3B8] whitespace-nowrap shrink-0">
+                      {trip.departureDate}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Body */}
+                <div className="p-5 flex-1 flex flex-col justify-between gap-5">
+                  <div className="space-y-4">
+                    <div>
+                      <h3
+                        className={`text-[#F5F1E8] leading-snug ${
+                          isGrotesk
+                            ? 'font-sans font-semibold text-[19px] tracking-[-0.02em]'
+                            : 'font-editorial font-medium text-[26px]'
+                        }`}
+                      >
+                        {trip.routeTitle}
+                      </h3>
+                      <p className="text-[12.5px] text-[#A49E93] mt-0.5">{trip.corridor}</p>
+                    </div>
+
+                    {/* Timing Bar */}
+                    <div
+                      className="rounded-[6px] px-3.5 py-3 flex items-center justify-between gap-2"
+                      style={{
+                        backgroundColor: skin.pageBg,
+                        border: `1px solid ${skin.hairline}`,
+                      }}
+                    >
+                      <div>
+                        <p className="font-mono-tabular text-[15px] font-semibold text-[#F5F1E8]">
+                          {trip.departureTime}
+                        </p>
+                        <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#8E887E]">
+                          {trip.originCode}
+                        </p>
+                      </div>
+
+                      <div className="flex-1 flex flex-col items-center px-2">
+                        <span className="font-mono-tabular text-[10.5px] text-[#A49E93] flex items-center gap-1">
+                          <Clock className="w-3 h-3" aria-hidden="true" />
+                          {trip.duration}
+                        </span>
+                        <div className="w-full mt-1 border-t border-dashed border-white/20" />
+                      </div>
+
+                      <div className="text-right">
+                        <p className="font-mono-tabular text-[15px] font-semibold text-[#F5F1E8]">
+                          {trip.arrivalTime}
+                        </p>
+                        <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#8E887E]">
+                          {trip.destinationCode}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Pickup Points */}
+                    <div>
+                      <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#8E887E] mb-2 flex items-center gap-1.5">
+                        <MapPin className="w-3 h-3" style={{ color: accent.hex }} aria-hidden="true" />
+                        <span>Pickup Points</span>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {trip.pickupPoints.map((pt) => (
                           <span
-                            className="font-mono-tabular text-[12px] font-semibold whitespace-nowrap"
-                            style={{ color: soldOut ? '#8A8479' : accent.hex }}
+                            key={pt}
+                            className="rounded-[4px] px-2 py-1 text-[11.5px] text-[#D8D3C8]"
+                            style={{
+                              backgroundColor: skin.surfaceRaised,
+                              border: `1px solid ${skin.hairline}`,
+                            }}
                           >
-                            {soldOut
-                              ? 'Sold Out'
-                              : `${trip.remainingSeats} ${
-                                  trip.remainingSeats === 1 ? 'seat' : 'seats'
-                                } left`}
+                            {pt}
                           </span>
-                        </div>
+                        ))}
+                      </div>
+                    </div>
 
-                        {/* Route & Timings */}
-                        <div>
-                          <h3 className="font-editorial text-[30px] leading-[1.02] tracking-[-0.015em] text-[#F5F1E8]">
-                            {trip.routeTitle}
-                          </h3>
-                          <p className="text-[12.5px] text-[#8A8479] mt-1">{trip.corridor}</p>
-
-                          <div className="mt-4 flex items-center justify-between gap-2 font-mono-tabular text-[14px]">
-                            <span className="font-semibold text-[#F5F1E8]">
-                              {trip.departureTime}
+                    {/* Live Hairline Occupancy Bar — Hidden cleanly when showLiveSeatCount is OFF */}
+                    <div className="pt-1">
+                      {trip.effectiveShowLiveCount ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between font-mono-tabular text-[11.5px]">
+                            <span className="text-[#C8C3B8]" data-testid="live-seat-count">
+                              {trip.remainingSeats} of {trip.capacity} seats open
                             </span>
-                            <span className="flex-1 mx-2 border-t border-dashed border-[#F5F1E8]/18" />
-                            <span className="text-[12px] text-[#8A8479]">{trip.duration}</span>
-                            <span className="flex-1 mx-2 border-t border-dashed border-[#F5F1E8]/18" />
-                            <span className="font-semibold text-[#D4CEC2]">
-                              {trip.arrivalTime}
-                            </span>
+                            <span style={{ color: accent.hex }}>{trip.occupancyPct}% filled</span>
                           </div>
-                        </div>
-
-                        {/* Vehicle & Hairline Occupancy Bar */}
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                            <span className="text-[#D4CEC2] font-medium truncate">
-                              {trip.vehicle}
-                            </span>
-                            <span className="font-mono-tabular text-[12px] text-[#8A8479] shrink-0">
-                              {trip.reservedSeats}/{trip.capacity}
-                            </span>
-                          </div>
-                          <div className="h-[2px] w-full bg-[#F5F1E8]/10 overflow-hidden">
-                            <div
-                              className="h-full transition-[width] duration-300 ease-out"
+                          <div className="h-[3px] w-full rounded-full bg-white/10 overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              whileInView={{ width: `${trip.occupancyPct}%` }}
+                              viewport={{ once: true }}
+                              transition={{ duration: 0.65, ease: EASE_EDITORIAL }}
+                              className="h-full rounded-full"
                               style={{
-                                width: `${trip.occupancyPct}%`,
-                                backgroundColor: soldOut ? '#8A8479' : accent.hex,
+                                backgroundColor:
+                                  trip.remainingSeats <= 4 ? '#D98A6C' : accent.hex,
                               }}
                             />
                           </div>
                         </div>
-
-                        {/* Pickup Points */}
-                        <div className="space-y-1.5">
-                          <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479] flex items-center gap-1.5">
-                            <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span>Pickup Points</span>
-                          </p>
-                          <p className="text-[13px] text-[#B4AEA2] leading-relaxed">
-                            {trip.pickupPoints.join(' · ')}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Card Footer: Price & Architectural Reserve Button */}
-                      <div className="px-6 py-4 border-t border-[#F5F1E8]/10 bg-[#0F0F0E] flex items-center justify-between gap-3">
-                        <div>
-                          <p className="font-mono-tabular text-[20px] font-semibold text-[#F5F1E8] leading-none">
-                            {formatINR(trip.price)}
-                          </p>
-                          <p className="font-mono-tabular text-[11px] text-[#8A8479] mt-1">
-                            {preset.paymentRequired ? 'per seat · direct UPI' : 'hosted guest seat'}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={soldOut}
-                          onClick={() => setBookingTrip(trip)}
-                          className="group whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-[6px] px-4 py-2.5 text-[13px] font-semibold active:scale-[0.98] transition-[opacity,transform] duration-150 hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F1E8] cursor-pointer"
-                          style={
-                            soldOut
-                              ? {
-                                  backgroundColor: '#22211E',
-                                  color: '#8A8479',
-                                }
-                              : {
-                                  backgroundColor: accent.hex,
-                                  color: accent.ink,
-                                }
-                          }
-                        >
-                          <span>
-                            {soldOut
-                              ? 'Sold Out'
-                              : preset.paymentRequired
-                                ? 'Reserve Seat'
-                                : 'Confirm RSVP'}
+                      ) : (
+                        <div className="flex items-center justify-between font-mono-tabular text-[11.5px]">
+                          <span className="text-[#B6E5CB]" data-testid="hidden-seat-status">
+                            {trip.availabilityLabel}
                           </span>
-                          {!soldOut && (
-                            <ArrowRight
-                              className="w-3.5 h-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </button>
-                      </div>
-                    </article>
+                          <span className="text-[#9A948A]">{trip.capacity}-seat AC coach</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card Footer */}
+                  <div
+                    className="pt-4 flex items-center justify-between gap-3"
+                    style={{ borderTop: `1px solid ${skin.hairline}` }}
+                  >
+                    <div className="min-w-0">
+                      {isWedding ? (
+                        <>
+                          <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#9A948A]">
+                            Hospitality
+                          </p>
+                          <p className="text-[14px] font-semibold text-[#F5F1E8] mt-0.5">
+                            Complimentary
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#9A948A]">
+                            Fare
+                          </p>
+                          <p className="font-mono-tabular text-[20px] font-semibold text-[#F5F1E8] leading-tight">
+                            {formatINR(trip.price)}
+                            <span className="text-[11.5px] font-normal text-[#9A948A]"> / seat</span>
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canBook}
+                      onClick={() => setBookingTripId(trip.id)}
+                      className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-[6px] px-4 py-2.5 text-[13px] font-semibold active:scale-[0.98] transition-[opacity,transform] duration-150 hover:opacity-92 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75"
+                      style={{
+                        backgroundColor: skin.ctaBg,
+                        color: skin.ctaInk,
+                      }}
+                    >
+                      <span>
+                        {!trip.bookingsOpen
+                          ? 'Closed'
+                          : trip.remainingSeats === 0
+                            ? 'Sold Out'
+                            : isWedding
+                              ? 'Confirm RSVP'
+                              : 'Reserve Seat'}
+                      </span>
+                      {canBook && <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
+              </motion.article>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 2: FLEET / VENUES GALLERY PREVIEW */}
+      {trips[0] && (
+        <section
+          id="fleet"
+          className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-14"
+          style={{ borderTop: `1px solid ${skin.hairline}` }}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 space-y-4">
+              <p
+                className="font-mono-tabular text-[11px] uppercase tracking-[0.16em]"
+                style={{ color: accent.hex }}
+              >
+                {isWedding ? 'Assigned Guest Fleet' : 'Verified Coach Fleet'}
+              </p>
+              <h2
+                className={`text-[#F5F1E8] ${
+                  isGrotesk
+                    ? 'font-sans font-semibold text-[28px] sm:text-[34px] tracking-[-0.03em]'
+                    : 'font-editorial font-medium text-[34px] sm:text-[42px] leading-[1.04]'
+                }`}
+              >
+                {isWedding
+                  ? 'Inspect the vehicles greeting your guests.'
+                  : 'Know the exact coach before you board.'}
+              </h2>
+              <p className="text-[14.5px] leading-relaxed text-[#B8B2A6]">
+                Every departure lists real exterior and cabin photography, exact seat layout,
+                climate control, and luggage capacity—so passengers board with zero surprises.
+              </p>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {(trips[0].specs || []).slice(0, 4).map((spec) => (
+                  <span
+                    key={spec}
+                    className="inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-[12px] text-[#E5DFD3]"
+                    style={{
+                      backgroundColor: skin.surfaceBg,
+                      border: `1px solid ${skin.hairline}`,
+                    }}
+                  >
+                    <BusFront className="w-3.5 h-3.5 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+                    <span>{spec}</span>
+                  </span>
+                ))}
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMediaTripId(trips[0].id)}
+                  className="whitespace-nowrap inline-flex items-center gap-2 rounded-[6px] px-4 py-2.5 text-[13px] font-semibold text-[#F5F1E8] hover:bg-white/10 transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: skin.surfaceBg,
+                    border: `1px solid ${skin.hairlineStrong}`,
+                  }}
+                >
+                  <Images className="w-4 h-4 shrink-0" style={{ color: accent.hex }} aria-hidden="true" />
+                  <span>Open Coach Gallery</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                onClick={() => setMediaTripId(trips[0].id)}
+                className="group relative aspect-[4/3] rounded-[8px] overflow-hidden text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                style={{ border: `1px solid ${skin.hairline}` }}
+              >
+                <img
+                  src={trips[0].exteriorPhoto}
+                  alt={`${trips[0].vehicle} exterior`}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 py-3">
+                  <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#C8C3B8]">
+                    Exterior
+                  </p>
+                  <p className="text-[13.5px] font-semibold text-white truncate">
+                    {trips[0].vehicle}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMediaTripId(trips[0].id)}
+                className="group relative aspect-[4/3] rounded-[8px] overflow-hidden text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                style={{ border: `1px solid ${skin.hairline}` }}
+              >
+                <img
+                  src={trips[0].interiorPhoto}
+                  alt={`${trips[0].vehicle} cabin interior`}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 py-3">
+                  <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#C8C3B8]">
+                    Cabin Interior
+                  </p>
+                  <p className="text-[13.5px] font-semibold text-white truncate">
+                    AC Seating &amp; Luggage Storage
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 3: INLINE MY PASS LOOKUP + EMBOSSED 3D QR PASS */}
+      <section
+        id="my-pass"
+        className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+        style={{ borderTop: `1px solid ${skin.hairline}` }}
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-6 space-y-5">
+            <p
+              className="font-mono-tabular text-[11px] uppercase tracking-[0.16em]"
+              style={{ color: accent.hex }}
+            >
+              Digital Boarding Pass
+            </p>
+            <h2
+              className={`text-[#F5F1E8] ${
+                isGrotesk
+                  ? 'font-sans font-semibold text-[30px] sm:text-[38px] tracking-[-0.03em]'
+                  : 'font-editorial font-medium text-[36px] sm:text-[46px] leading-[1.02]'
+              }`}
+            >
+              Retrieve your QR pass in seconds.
+            </h2>
+            <p className="text-[14.5px] leading-relaxed text-[#B8B2A6] max-w-[480px]">
+              Look up any reservation by pass code or 10-digit mobile number—or tap a sample pass
+              below to preview the scannable gate ticket.
+            </p>
+
+            {/* Lookup Input */}
+            <div className="max-w-[460px] space-y-3">
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-[#9A948A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="input-pass-lookup"
+                  type="text"
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  placeholder={`Enter pass code (e.g. ${preset.hero.floatingPass.code}) or phone…`}
+                  aria-label="Search boarding pass by pass code or phone number"
+                  className="w-full rounded-[6px] pl-10 pr-4 py-3 font-mono-tabular text-[13.5px] text-[#F5F1E8] placeholder:text-[#7F7970] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/70"
+                  style={{
+                    backgroundColor: skin.surfaceBg,
+                    border: `1px solid ${skin.hairlineStrong}`,
+                  }}
+                />
+              </div>
+
+              {/* Quick-fill demo pass pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.1em] text-[#8E887E]">
+                  Quick Lookup:
+                </span>
+                {quickLookupPills.map((pill) => {
+                  const selected = matchedPass?.passCode === pill.code
+                  return (
+                    <button
+                      key={pill.code}
+                      type="button"
+                      onClick={() => {
+                        setLookupQuery(pill.code)
+                        setActiveLookupCode(pill.code)
+                      }}
+                      className="whitespace-nowrap rounded-[4px] px-2.5 py-1 font-mono-tabular text-[11.5px] transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: selected ? skin.ctaBg : skin.surfaceBg,
+                        color: selected ? skin.ctaInk : '#D8D3C8',
+                        border: `1px solid ${selected ? skin.ctaBg : skin.hairline}`,
+                      }}
+                    >
+                      {pill.label}
+                    </button>
                   )
                 })}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </section>
-
-        {/* =====================================================================
-            SECTION 3: EMBOSSED 3D QR BOARDING PASS & LIVE SYNC SHOWCASE
-           ===================================================================== */}
-        <section
-          id="boarding-pass"
-          aria-labelledby="boarding-pass-heading"
-          className="scroll-mt-20 py-16 sm:py-24 border-b border-[#F5F1E8]/12"
-        >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-            {/* Left Copy & Issued Pass Selector */}
-            <div className="lg:col-span-6 space-y-6">
-              <div>
-                <p
-                  className="font-mono-tabular text-[12px] uppercase tracking-[0.14em]"
-                  style={{ color: accent.hex }}
-                >
-                  Digital Boarding Credential
-                </p>
-                <h2
-                  id="boarding-pass-heading"
-                  className="mt-2 font-editorial text-[clamp(2.3rem,4.6vw,3.4rem)] leading-[0.98] tracking-[-0.02em] text-[#F5F1E8] [text-wrap:balance]"
-                >
-                  Instant pass.{' '}
-                  <span className="italic font-normal" style={{ color: accent.hex }}>
-                    Verified at the gate.
-                  </span>
-                </h2>
-                <p className="mt-3 text-[15px] leading-relaxed text-[#B4AEA2] max-w-lg [text-wrap:pretty]">
-                  Every reservation issues a scannable QR pass immediately. Move your cursor across
-                  the credential to inspect the embossed finish, save it as a PNG, or check it in
-                  live from the operations desk.
-                </p>
-              </div>
-
-              {/* Visitor's Issued Passes or Sample Selector */}
-              {myBookings.length > 0 ? (
-                <div className="space-y-2.5">
-                  <p className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#8A8479]">
-                    Your Reservations ({myBookings.length})
-                  </p>
-                  <div className="space-y-2">
-                    {myBookings.slice(0, 4).map((bk) => {
-                      const bkTrip = trips.find((t) => t.id === bk.tripId)
-                      const active = showcasedBooking?.id === bk.id
-                      return (
-                        <button
-                          key={bk.id}
-                          type="button"
-                          onClick={() => setSelectedPassId(bk.id)}
-                          className={`w-full rounded-[6px] border px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#181714] border-[#F5F1E8]/32'
-                              : 'bg-[#121210] border-[#F5F1E8]/12 hover:border-[#F5F1E8]/24'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="text-[13.5px] font-semibold text-[#F5F1E8] truncate">
-                              {bk.passengerName} · {bkTrip?.routeTitle}
-                            </p>
-                            <p className="font-mono-tabular text-[12px] text-[#8A8479] mt-0.5">
-                              {bk.passCode} · {bk.seats} {bk.seats === 1 ? 'seat' : 'seats'} ·{' '}
-                              {bk.pickupPoint}
-                            </p>
-                          </div>
-                          <span
-                            className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] shrink-0"
-                            style={{ color: bk.boarded ? '#7EC8A0' : accent.hex }}
-                          >
-                            {bk.boarded ? 'Boarded' : bk.status}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#F5F1E8]/10 border-t border-b border-[#F5F1E8]/10">
-                  <div className="py-3.5 flex items-baseline justify-between gap-4">
-                    <span className="text-[13.5px] font-medium text-[#F5F1E8]">
-                      Real-time seat lock
-                    </span>
-                    <span className="text-[13px] text-[#8A8479] text-right">
-                      Inventory updates across storefront &amp; admin
-                    </span>
-                  </div>
-                  <div className="py-3.5 flex items-baseline justify-between gap-4">
-                    <span className="text-[13.5px] font-medium text-[#F5F1E8]">
-                      Side-by-side proof review
-                    </span>
-                    <span className="text-[13px] text-[#8A8479] text-right">
-                      Approve, flag, or refund directly in Admin Demo
-                    </span>
-                  </div>
-                  <div className="py-3.5 flex items-baseline justify-between gap-4">
-                    <span className="text-[13.5px] font-medium text-[#F5F1E8]">
-                      One-tap gate manifest
-                    </span>
-                    <span className="text-[13px] text-[#8A8479] text-right">
-                      Board passengers by QR code and export CSV
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Direct Handoff to Synced Admin Panel */}
-              <div className="rounded-[6px] border border-[#F5F1E8]/14 bg-[#131311] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <p className="text-[14px] font-semibold text-[#F5F1E8]">
-                    Synced Operations Desk
-                  </p>
-                  <p className="text-[13px] text-[#B4AEA2] mt-0.5">
-                    Every booking made here appears live in the admin manifest with no login wall.
-                  </p>
-                </div>
-                <Link
-                  to="/demo/admin"
-                  className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] border border-[#F5F1E8]/24 bg-[#1A1916] hover:bg-[#23211D] px-4 py-2.5 text-[13px] font-semibold text-[#F5F1E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A97E]"
-                >
-                  <span>Open Admin Demo</span>
-                  <ArrowRight className="w-3.5 h-3.5" style={{ color: accent.hex }} aria-hidden="true" />
-                </Link>
               </div>
             </div>
 
-            {/* Right: Live Tiltable 3D Embossed Boarding Pass */}
-            <div className="lg:col-span-6 flex flex-col items-center">
+            <div
+              className="max-w-[460px] rounded-[6px] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#C8C3B8]"
+              style={{
+                backgroundColor: skin.surfaceBg,
+                border: `1px solid ${skin.hairline}`,
+              }}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accent.hex }} aria-hidden="true" />
+              <span>
+                Every booking syncs instantly to the{' '}
+                <Link
+                  to={`/demo/admin?preset=${activePresetId}`}
+                  className="underline text-[#F5F1E8] hover:opacity-80"
+                >
+                  {preset.nav.admin} console
+                </Link>{' '}
+                for payment verification, refunds tracking, and gate QR check-in.
+              </span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            {matchedPass ? (
               <EmbossedBoardingPass
-                booking={showcasedBooking}
-                trip={showcasedTrip}
-                brandName={brand.name}
+                booking={matchedPass}
+                trip={matchedPassTrip}
+                brand={brand}
                 accentHex={accent.hex}
                 accentRgb={accent.rgb}
+                skin={skin}
+                hidePrice={isWedding}
                 showActions
               />
+            ) : (
+              <div
+                className="max-w-[420px] mx-auto rounded-[8px] p-8 text-center space-y-2"
+                style={{
+                  backgroundColor: skin.surfaceBg,
+                  border: `1px solid ${skin.hairline}`,
+                }}
+              >
+                <p className="font-mono-tabular text-[12px] uppercase tracking-[0.12em] text-[#9A948A]">
+                  No Pass Matched
+                </p>
+                <p className="text-[14px] text-[#D4CEC2]">
+                  No reservation matches &ldquo;{lookupQuery}&rdquo;. Try one of the quick lookup
+                  codes on the left.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* MINIMAL ARCHITECTURAL FOOTER */}
+      <footer
+        className="relative z-10"
+        style={{
+          backgroundColor: skin.surfaceBg,
+          borderTop: `1px solid ${skin.hairline}`,
+        }}
+      >
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandMark brand={brand} accent={accent} size="sm" />
+            <div className="min-w-0">
+              <p
+                translate="no"
+                className="font-mono-tabular text-[12px] font-semibold uppercase tracking-[0.15em] text-[#F5F1E8] truncate"
+              >
+                {brand.name || 'YOUR BRAND'}
+              </p>
+              <p className="text-[12px] text-[#9A948A] truncate">{brand.tagline}</p>
             </div>
           </div>
-        </section>
-      </main>
 
-      {/* =====================================================================
-          MINIMAL ARCHITECTURAL FOOTER
-         ===================================================================== */}
-      <footer className="bg-[#0B0B0A]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[12.5px] text-[#8A8479]">
-          <div className="flex items-center gap-3">
-            <span
-              translate="no"
-              className="font-mono-tabular font-semibold tracking-[0.14em] uppercase text-[#F5F1E8]"
-            >
-              {brand.name || 'YOUR BRAND'}
-            </span>
-            <span aria-hidden="true" className="text-[#F5F1E8]/20">
-              ·
-            </span>
-            <span>{brand.tagline}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-5 text-[12.5px] text-[#B4AEA2]">
             <button
               type="button"
               onClick={() => setCustomizerOpen(true)}
@@ -730,48 +1069,50 @@ export default function DemoLandingPage() {
             >
               Customize Brand
             </button>
-            <Link to="/demo/admin" className="hover:text-[#F5F1E8] transition-colors">
-              Admin Demo
+            <Link
+              to={`/demo/admin?preset=${activePresetId}`}
+              className="hover:text-[#F5F1E8] transition-colors"
+            >
+              {preset.nav.admin} Console
             </Link>
             <button
               type="button"
-              onClick={handleQuickReset}
-              className="inline-flex items-center gap-1 hover:text-[#F5F1E8] transition-colors cursor-pointer"
+              onClick={() => {
+                resetDemo()
+                setResetNotice(true)
+                setTimeout(() => setResetNotice(false), 2000)
+              }}
+              className="hover:text-[#F5F1E8] transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-              <span>Reset Demo</span>
+              {resetNotice ? 'Demo Reset ✓' : 'Reset Demo'}
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Subtle Toast on Reset */}
+      {/* Drawers & Modals */}
+      <BrandCustomizerDrawer open={customizerOpen} onClose={() => setCustomizerOpen(false)} />
+
       <AnimatePresence>
-        {resetToast && (
-          <motion.div
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            transition={SPRING_SNAPPY}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-[6px] border border-[#F5F1E8]/18 bg-[#171614] px-4 py-2.5 text-[13px] font-medium text-[#F5F1E8] shadow-2xl whitespace-nowrap"
-          >
-            Demo state restored to defaults.
-          </motion.div>
+        {activeBookingTrip && (
+          <DemoBookingDrawer
+            key={activeBookingTrip.id}
+            trip={activeBookingTrip}
+            onClose={() => setBookingTripId(null)}
+            onBooked={(created) => {
+              setActiveLookupCode(created.passCode)
+            }}
+          />
         )}
       </AnimatePresence>
 
-      {/* Brand Customizer Drawer */}
-      <BrandCustomizerDrawer open={customizerOpen} onClose={() => setCustomizerOpen(false)} />
-
-      {/* Interactive Booking & Instant QR Pass Drawer */}
       <AnimatePresence>
-        {bookingTrip && (
-          <DemoBookingDrawer
-            trip={bookingTrip}
-            onClose={() => setBookingTrip(null)}
-            onBooked={(created) => setSelectedPassId(created.id)}
+        {activeMediaTrip && (
+          <CoachMediaLightbox
+            key={activeMediaTrip.id}
+            trip={activeMediaTrip}
+            onClose={() => setMediaTripId(null)}
+            onBook={(trip) => setBookingTripId(trip.id)}
           />
         )}
       </AnimatePresence>
