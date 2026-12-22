@@ -287,11 +287,11 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
                   <div className="text-[13px] text-[#E5DFD3] leading-relaxed">
                     <span className="font-semibold text-[#F5F1E8]">
                       {preset.paymentRequired
-                        ? 'Seats locked and synced to Operations.'
+                        ? 'Seats locked and pass issued.'
                         : 'Guest shuttle RSVP confirmed.'}
                     </span>{' '}
                     {preset.paymentRequired
-                      ? 'Your booking is live in the Admin console for instant verification.'
+                      ? 'Keep your QR pass ready at boarding while our team confirms your receipt.'
                       : 'Present this QR pass at pickup for seamless courtyard check-in.'}
                   </div>
                 </div>
@@ -313,12 +313,12 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
                   style={{ borderTop: `1px solid ${skin.hairline}` }}
                 >
                   <Link
-                    to="/demo/admin"
+                    to={`/demo/admin?preset=${preset.id}`}
                     onClick={onClose}
                     className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-4 py-3 text-[13px] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     style={{ backgroundColor: skin.ctaBg, color: skin.ctaInk }}
                   >
-                    <span>Verify Live in {preset.nav.admin}</span>
+                    <span>Open {preset.nav.admin}</span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </Link>
                   <button

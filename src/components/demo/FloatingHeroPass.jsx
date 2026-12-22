@@ -14,10 +14,11 @@ export default function FloatingHeroPass({
   const prefersReduced = useReducedMotion()
   const [qrUrl, setQrUrl] = useState('')
 
+  // Refined ±6deg pointer-driven 3D tilt matching reference craft
   const rawRotateX = useMotionValue(0)
   const rawRotateY = useMotionValue(0)
-  const rotateX = useSpring(rawRotateX, { stiffness: 210, damping: 24, mass: 0.65 })
-  const rotateY = useSpring(rawRotateY, { stiffness: 210, damping: 24, mass: 0.65 })
+  const rotateX = useSpring(rawRotateX, { stiffness: 200, damping: 24, mass: 0.65 })
+  const rotateY = useSpring(rawRotateY, { stiffness: 200, damping: 24, mass: 0.65 })
 
   const fp = preset.hero.floatingPass
   const isWedding = preset.id === 'weddings'
@@ -51,8 +52,8 @@ export default function FloatingHeroPass({
     if (!rect.width || !rect.height) return
     const px = (e.clientX - rect.left) / rect.width
     const py = (e.clientY - rect.top) / rect.height
-    rawRotateY.set((px - 0.5) * 14)
-    rawRotateX.set((0.5 - py) * 11)
+    rawRotateY.set((px - 0.5) * 12) // ±6deg
+    rawRotateX.set((0.5 - py) * 12) // ±6deg
   }
 
   const handlePointerLeave = () => {
@@ -61,17 +62,17 @@ export default function FloatingHeroPass({
   }
 
   const qrBlock = (
-    <div className="shrink-0 rounded-[5px] bg-[#F5F1E8] p-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.4)]">
+    <div className="shrink-0 rounded-[6px] bg-[#F5F1E8] p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.42)]">
       {qrUrl ? (
         <img
           src={qrUrl}
           alt={`Boarding pass QR preview for ${fp.code}`}
           width={76}
           height={76}
-          className="w-[74px] h-[74px] sm:w-[80px] sm:h-[80px] block"
+          className="w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] block"
         />
       ) : (
-        <div className="w-[74px] h-[74px] sm:w-[80px] sm:h-[80px] bg-[#E5DFD3]" />
+        <div className="w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] bg-[#E5DFD3]" />
       )}
     </div>
   )
@@ -80,9 +81,9 @@ export default function FloatingHeroPass({
     <motion.div
       initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.55, delay: 0.2, ease: EASE_EDITORIAL }}
-      style={{ perspective: '1000px' }}
-      className="w-full max-w-[374px]"
+      transition={{ duration: 0.6, delay: 0.22, ease: EASE_EDITORIAL }}
+      style={{ perspective: '1100px' }}
+      className="w-full max-w-[392px]"
     >
       <motion.button
         ref={cardRef}
@@ -104,70 +105,80 @@ export default function FloatingHeroPass({
                 border: `1px solid ${skin.hairlineStrong}`,
               }
         }
-        className="group relative w-full text-left rounded-[8px] backdrop-blur-xl px-4 py-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.16)] overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75"
+        className="group relative w-full text-left rounded-[10px] backdrop-blur-2xl px-4 py-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.16)] overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
       >
-        {/* Subtle animated specular light sweep across the frosted glass */}
+        {/* 5-second diagonal specular light sheen sweep across the frosted glass */}
         <span
           aria-hidden="true"
           className="glass-sheen-sweep pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/18 to-transparent"
         />
 
-        {/* Top hairline glow */}
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[1.5px]"
-          style={{
-            background: `linear-gradient(90deg, transparent, ${accent.hex}, transparent)`,
-          }}
-        />
-
-        <div className="relative z-10 flex items-center gap-3.5">
+        <div className="relative z-10 flex items-center gap-4">
           {isWedding && qrBlock}
 
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="whitespace-nowrap font-mono-tabular text-[10px] uppercase tracking-[0.13em] font-semibold"
-                style={{ color: accent.hex }}
-              >
-                {isWedding ? 'Guest Pass' : 'Boarding Pass'}
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] uppercase tracking-[0.09em] text-[#B6E5CB] shrink-0">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ADE80] opacity-70" />
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#4ADE80]" />
-                </span>
-                {fp.statusLabel}
-              </span>
-            </div>
-
-            <p
-              translate="no"
-              className={`text-[#F5F1E8] leading-snug truncate ${
-                isCharter
-                  ? 'font-mono-tabular text-[14px] font-semibold tracking-[0.03em]'
-                  : 'font-sans text-[14px] font-semibold'
-              }`}
-            >
-              {fp.route}
-            </p>
-
-            <p className="font-mono-tabular text-[11px] text-[#C8C3B8] truncate">
-              {fp.meta}
-            </p>
-
-            <div className="pt-1 flex items-center justify-between gap-2 border-t border-white/10">
-              <span
-                translate="no"
-                className="font-mono-tabular text-[11.5px] font-semibold tracking-[0.08em] text-[#F5F1E8]"
-              >
-                {fp.code}
-              </span>
-              <span className="font-mono-tabular text-[10.5px] text-[#B8B2A6] group-hover:text-white transition-colors">
-                Tap to inspect →
-              </span>
-            </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            {isWedding ? (
+              <>
+                <p className="text-[12.5px] sm:text-[13px] font-medium leading-snug text-[#F5F1E8]">
+                  <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#E6CFA8]">
+                    Guest Shuttle Pass ·{' '}
+                  </span>
+                  {fp.route}
+                </p>
+                <div className="pt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4CEC2] font-mono-tabular">
+                  <span>{fp.meta}</span>
+                  <span translate="no" className="text-[#F5F1E8]">
+                    {fp.code}
+                  </span>
+                </div>
+              </>
+            ) : isCharter ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#B8C0CC]">
+                    Boarding Pass
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] uppercase tracking-[0.1em] text-[#86EFAC] shrink-0">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ADE80] opacity-70" />
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#4ADE80]" />
+                    </span>
+                    {fp.statusLabel}
+                  </span>
+                </div>
+                <p
+                  translate="no"
+                  className="font-mono-tabular text-[17px] font-semibold tracking-[0.04em] text-white pt-0.5"
+                >
+                  {fp.code}
+                </p>
+                <p className="font-mono-tabular text-[11.5px] tracking-[0.04em] text-[#E2E8F0]">
+                  {fp.route}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-[#A8B2C1] pt-0.5">
+                  {fp.meta}
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#C8C3B8]">
+                    Boarding Pass
+                  </span>
+                  <span
+                    translate="no"
+                    className="font-mono-tabular text-[10.5px] tracking-[0.08em]"
+                    style={{ color: accent.hex }}
+                  >
+                    {fp.code}
+                  </span>
+                </div>
+                <p className="text-[15px] font-medium text-[#F5F1E8] tracking-[-0.01em] pt-0.5 truncate">
+                  {fp.route}
+                </p>
+                <p className="text-[12px] text-[#C8C3B8] truncate">{fp.meta}</p>
+              </>
+            )}
           </div>
 
           {!isWedding && qrBlock}

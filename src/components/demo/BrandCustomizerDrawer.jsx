@@ -190,7 +190,7 @@ export default function BrandCustomizerDrawer({ open, onClose }) {
                               className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] shrink-0"
                               style={{ color: active ? accent.hex : '#9A948A' }}
                             >
-                              {item.paymentRequired ? 'Paid Flows' : 'Zero-Pay RSVP'}
+                              {item.paymentRequired ? 'Ticketed' : 'Complimentary'}
                             </span>
                           </div>
                           <p className="font-mono-tabular text-[11.5px] text-[#9A948A] truncate mt-0.5">

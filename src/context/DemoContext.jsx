@@ -28,7 +28,7 @@ function readStoredState() {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY)
     if (!raw) return createInitialDemoState(urlPreset || 'treks')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 2) {
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 3) {
       return createInitialDemoState(urlPreset || 'treks')
     }
 
@@ -57,7 +57,7 @@ function readStoredState() {
     }
 
     return {
-      version: 2,
+      version: 3,
       brand: {
         name: String(parsed.brand?.name || base.brand.name).slice(0, 32),
         tagline: String(parsed.brand?.tagline || base.brand.tagline).slice(0, 72),
@@ -217,6 +217,7 @@ export function DemoProvider({ children }) {
             ? tripInput.pickupPoints
             : ['Main Pickup Gate'],
         boardingGate: String(tripInput.boardingGate || 'Bay 01').trim(),
+        cardImage: tripInput.cardImage || gallery.exterior,
         exteriorPhoto: tripInput.exteriorPhoto || gallery.exterior,
         interiorPhoto: tripInput.interiorPhoto || gallery.interior,
         specs: gallery.specs,
@@ -252,6 +253,7 @@ export function DemoProvider({ children }) {
                   ...patch,
                   ...(gallery
                     ? {
+                        cardImage: t.cardImage || gallery.exterior,
                         exteriorPhoto: gallery.exterior,
                         interiorPhoto: gallery.interior,
                         specs: gallery.specs,

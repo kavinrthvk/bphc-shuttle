@@ -198,11 +198,15 @@ export default function AdminFleetTab({ role, onToast, onSwitchToRefunds }) {
             }}
           >
             <div className="p-4 sm:p-5 flex flex-col sm:flex-row gap-4">
-              <img
-                src={trip.exteriorPhoto}
-                alt={trip.vehicle}
-                className="w-full sm:w-32 h-36 sm:h-28 rounded-[6px] object-cover shrink-0 border border-white/10"
-              />
+              <div className="w-full sm:w-32 h-36 sm:h-28 rounded-[6px] overflow-hidden shrink-0 border border-white/10 bg-black">
+                <img
+                  src={trip.cardImage || trip.exteriorPhoto}
+                  alt={trip.vehicle}
+                  width={256}
+                  height={224}
+                  className="w-full h-full object-cover scale-[1.07] origin-[40%_40%]"
+                />
+              </div>
 
               <div className="min-w-0 flex-1 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">

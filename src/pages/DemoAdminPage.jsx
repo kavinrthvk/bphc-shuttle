@@ -279,14 +279,18 @@ export default function DemoAdminPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleRoleSwitch(r.id)}
-                    className="whitespace-nowrap rounded-[4px] px-3 py-1.5 font-mono-tabular text-[11.5px] font-semibold transition-colors cursor-pointer"
-                    style={
-                      active
-                        ? { backgroundColor: skin.ctaBg, color: skin.ctaInk }
-                        : { color: '#B4AEA2' }
-                    }
+                    className="relative whitespace-nowrap rounded-[4px] px-3 py-1.5 font-mono-tabular text-[11.5px] font-semibold transition-colors cursor-pointer"
+                    style={{ color: active ? skin.ctaInk : '#B4AEA2' }}
                   >
-                    {r.label}
+                    {active && (
+                      <motion.span
+                        layoutId="admin-role-pill"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 rounded-[4px]"
+                        style={{ backgroundColor: skin.ctaBg }}
+                      />
+                    )}
+                    <span className="relative z-10">{r.label}</span>
                   </button>
                 )
               })}
@@ -325,7 +329,7 @@ export default function DemoAdminPage() {
             className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar"
             style={{ borderTop: `1px solid ${skin.hairline}` }}
           >
-            <nav aria-label="Operations Modules" className="flex items-center gap-1 py-2 min-w-max">
+            <nav aria-label="Operations Modules" className="flex items-center gap-1 pt-2 min-w-max">
               {navTabs.map((tab) => {
                 const Icon = tab.icon
                 const active = effectiveTab === tab.id
@@ -335,19 +339,8 @@ export default function DemoAdminPage() {
                     id={`admin-tab-${tab.id}`}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className="whitespace-nowrap inline-flex items-center gap-2 rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors cursor-pointer"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: skin.surfaceRaised,
-                            color: '#F5F1E8',
-                            border: `1px solid ${skin.hairlineStrong}`,
-                          }
-                        : {
-                            color: '#A49E93',
-                            border: '1px solid transparent',
-                          }
-                    }
+                    className="relative whitespace-nowrap inline-flex items-center gap-2 px-3.5 pt-2 pb-2.5 text-[12.5px] font-medium transition-colors cursor-pointer"
+                    style={{ color: active ? '#F5F1E8' : '#A49E93' }}
                   >
                     <Icon
                       className="w-3.5 h-3.5 shrink-0"
@@ -367,6 +360,14 @@ export default function DemoAdminPage() {
                       >
                         {tab.badge}
                       </span>
+                    )}
+                    {active && (
+                      <motion.span
+                        layoutId="admin-tab-underline"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        className="absolute inset-x-2 bottom-0 h-[2px]"
+                        style={{ backgroundColor: accent.hex }}
+                      />
                     )}
                   </button>
                 )

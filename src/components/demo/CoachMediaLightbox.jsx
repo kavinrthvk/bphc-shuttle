@@ -95,16 +95,18 @@ export default function CoachMediaLightbox({ trip, onClose, onBook }) {
                 key={activePhoto}
                 src={activePhoto}
                 alt={activeCaption}
+                width={960}
+                height={540}
                 initial={{ opacity: 0.25 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0.25 }}
                 transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover scale-[1.14] origin-[24%_24%]"
               />
             </AnimatePresence>
 
             {/* Top-left photo toggle tabs */}
-            <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 p-1 rounded-[6px] backdrop-blur-md bg-black/65 border border-white/15">
+            <div className="absolute top-3.5 left-3.5 flex items-center gap-1 p-1 rounded-[6px] backdrop-blur-md bg-black/65 border border-white/15">
               {[
                 { id: 'exterior', label: 'Exterior' },
                 { id: 'interior', label: 'Cabin Interior' },
@@ -116,13 +118,18 @@ export default function CoachMediaLightbox({ trip, onClose, onBook }) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setView(tab.id)}
-                    className={`whitespace-nowrap px-3 py-1.5 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#F5F1E8] text-[#0D100E]'
-                        : 'text-[#D6D1C7] hover:text-white'
+                    className={`relative whitespace-nowrap px-3 py-1.5 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${
+                      active ? 'text-[#0D100E]' : 'text-[#D6D1C7] hover:text-white'
                     }`}
                   >
-                    {tab.label}
+                    {active && (
+                      <motion.span
+                        layoutId="lightbox-view-pill"
+                        className="absolute inset-0 rounded-[4px] bg-[#F5F1E8]"
+                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 )
               })}
