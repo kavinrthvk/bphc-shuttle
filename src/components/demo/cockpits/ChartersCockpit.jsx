@@ -120,6 +120,9 @@ export default function ChartersCockpit({
   activeTrip,
   dockedPass,
   brandName,
+  storefront,
+  resolvedExteriorPhoto,
+  resolvedInteriorPhoto,
   onSelectTrip,
   onBookTrip,
   onInspectPass,
@@ -151,6 +154,13 @@ export default function ChartersCockpit({
     ? `${activeTrip.departureDate} · ${activeTrip.departureTime}`
     : 'Mon, 29 Dec · 06:00 AM'
 
+  const scheduleHeading = storefront?.scheduleHeading || 'Departure Schedule'
+  const scheduleSubtitle = storefront?.scheduleSubtitle || ''
+  const cabinTitle = storefront?.cabinTitle || 'Coach Interior'
+  const cabinDescription = storefront?.cabinDescription || ''
+  const exteriorPhoto = resolvedExteriorPhoto || '/demo/hero-charters.jpg'
+  const interiorPhoto = resolvedInteriorPhoto || '/demo/coach-charter-interior.jpg'
+
   useEffect(() => {
     let active = true
     const payload = JSON.stringify({
@@ -181,8 +191,13 @@ export default function ChartersCockpit({
     >
       <div className="max-w-[1280px] w-full mx-auto px-5 sm:px-8">
         <h2 className="text-center font-sans font-semibold uppercase tracking-[0.06em] text-[26px] sm:text-[34px] text-white">
-          Departure Schedule
+          {scheduleHeading}
         </h2>
+        {scheduleSubtitle && (
+          <p className="mt-2 text-center text-[14.5px] text-white/65">
+            {scheduleSubtitle}
+          </p>
+        )}
 
         {/* 3-Column Architectural Cockpit (Mobile priority: Route cards -> QR Pass -> Coach Exterior/Interior) */}
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -199,8 +214,8 @@ export default function ChartersCockpit({
               aria-label="Inspect charter coach exterior"
             >
               <img
-                src="/demo/hero-charters.jpg"
-                alt="Modern white executive charter coach exterior"
+                src={exteriorPhoto}
+                alt="Executive charter coach exterior"
                 className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
               />
               <div
@@ -219,17 +234,24 @@ export default function ChartersCockpit({
               aria-label="Inspect charter coach interior"
             >
               <img
-                src="/demo/coach-charter-interior.jpg"
-                alt="Clean modern executive shuttle cabin seating interior"
+                src={interiorPhoto}
+                alt={cabinTitle}
                 className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
               />
               <div
                 aria-hidden="true"
                 className="absolute inset-0 bg-gradient-to-t from-black/76 via-transparent to-transparent"
               />
-              <span className="absolute left-3.5 bottom-3 font-mono-tabular text-[10.5px] uppercase tracking-[0.14em] text-white/95">
-                Coach Interior
-              </span>
+              <div className="absolute inset-x-3.5 bottom-3">
+                <span className="block font-mono-tabular text-[10.5px] uppercase tracking-[0.14em] text-white/95">
+                  {cabinTitle}
+                </span>
+                {cabinDescription && (
+                  <span className="block text-[11.5px] text-white/75 mt-0.5 line-clamp-2">
+                    {cabinDescription}
+                  </span>
+                )}
+              </div>
             </button>
           </motion.div>
 

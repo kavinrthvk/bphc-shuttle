@@ -9,7 +9,9 @@ import {
   Eye,
   FileSpreadsheet,
   Flag,
+  Image as ImageIcon,
   LayoutGrid,
+  Lock,
   Phone,
   QrCode,
   RotateCcw,
@@ -28,6 +30,7 @@ import AdminFleetTab from '../components/demo/admin/AdminFleetTab'
 import AdminRefundsTab from '../components/demo/admin/AdminRefundsTab'
 import AdminGateTab from '../components/demo/admin/AdminGateTab'
 import AdminManifestTab from '../components/demo/admin/AdminManifestTab'
+import AdminStorefrontTab from '../components/demo/admin/AdminStorefrontTab'
 
 const ROLES = [
   { id: 'owner', label: 'Owner' },
@@ -205,8 +208,8 @@ export default function DemoAdminPage() {
       if (activeTab === 'gate') setActiveTab('overview')
       showToast(
         preset.paymentRequired
-          ? 'Switched to Ops mode — Fleet Delete & Refund Settlement locked to Owner.'
-          : 'Switched to Ops mode — Fleet Delete locked to Owner.'
+          ? 'Switched to Ops mode — Fleet Delete, Refund Settlement & Storefront Media locked to Owner.'
+          : 'Switched to Ops mode — Fleet Delete & Storefront Media locked to Owner.'
       )
     } else {
       showToast('Switched to Owner mode — full console access enabled.')
@@ -227,6 +230,7 @@ export default function DemoAdminPage() {
       : []),
     { id: 'gate', label: 'Gate Check-In', icon: QrCode },
     { id: 'manifest', label: 'Manifest & Comms', icon: FileSpreadsheet },
+    { id: 'storefront', label: 'Storefront & Media', icon: ImageIcon, ownerOnly: true },
   ]
 
   const isGrotesk = skin.headingStyle === 'grotesk'
@@ -338,7 +342,7 @@ export default function DemoAdminPage() {
           </div>
         </div>
 
-        {/* 6-Tab Navigation Strip (Hidden/Restricted in Gate Role) */}
+        {/* Navigation Strip (Hidden/Restricted in Gate Role) */}
         {role !== 'gate' && (
           <div
             className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar"
@@ -363,6 +367,9 @@ export default function DemoAdminPage() {
                       aria-hidden="true"
                     />
                     <span>{tab.label}</span>
+                    {tab.ownerOnly && role === 'ops' && (
+                      <Lock className="w-3 h-3 opacity-60 shrink-0" aria-hidden="true" />
+                    )}
                     {typeof tab.badge === 'number' && tab.badge > 0 && (
                       <span
                         className="font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded-[4px]"
@@ -424,7 +431,9 @@ export default function DemoAdminPage() {
                         ? 'Refunds Desk'
                         : effectiveTab === 'gate'
                           ? 'Gate Check-In'
-                          : 'Manifest & Passenger Comms'}
+                          : effectiveTab === 'storefront'
+                            ? 'Storefront & Media'
+                            : 'Manifest & Passenger Comms'}
             </h1>
           </div>
 
@@ -898,6 +907,9 @@ export default function DemoAdminPage() {
 
         {/* TAB 6: MANIFEST & COMMS */}
         {effectiveTab === 'manifest' && <AdminManifestTab onToast={showToast} />}
+
+        {/* TAB 7: STOREFRONT & MEDIA (Owner-only editing; locked banner in Ops; hidden in Gate) */}
+        {effectiveTab === 'storefront' && <AdminStorefrontTab role={role} onToast={showToast} />}
       </main>
 
       {/* Non-blocking Action Toast */}

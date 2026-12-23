@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ACCENT_TINTS,
   COACH_GALLERY_OPTIONS,
@@ -6,6 +6,7 @@ import {
   DEMO_PRESETS,
   DEMO_STORAGE_KEY,
   PRESET_ORDER,
+  createDefaultStorefront,
   createInitialDemoState,
   generatePassCode,
   getAccentById,
@@ -30,7 +31,7 @@ function readStoredState() {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY)
     if (!raw) return createInitialDemoState(urlPreset || 'treks')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 5) {
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 6) {
       return createInitialDemoState(urlPreset || 'treks')
     }
 
@@ -42,6 +43,7 @@ function readStoredState() {
     const bookingsByPreset = { ...base.bookingsByPreset }
     const showLiveSeatCountByPreset = { ...base.showLiveSeatCountByPreset }
     const myPassIdsByPreset = { ...base.myPassIdsByPreset }
+    const storefrontByPreset = { ...base.storefrontByPreset }
 
     for (const id of PRESET_ORDER) {
       if (Array.isArray(parsed.tripsByPreset?.[id])) {
@@ -56,6 +58,16 @@ function readStoredState() {
       if (Array.isArray(parsed.myPassIdsByPreset?.[id])) {
         myPassIdsByPreset[id] = parsed.myPassIdsByPreset[id]
       }
+      const defStore = createDefaultStorefront(id)
+      const savedStore = parsed.storefrontByPreset?.[id]
+      if (savedStore && typeof savedStore === 'object') {
+        const merged = { ...defStore, ...savedStore }
+        if (typeof merged.heroVideoUrl === 'string' && merged.heroVideoUrl.startsWith('blob:')) {
+          merged.heroVideoUrl = defStore.heroVideoUrl
+        }
+        merged.heroMediaType = merged.heroMediaType === 'photo' ? 'photo' : 'video'
+        storefrontByPreset[id] = merged
+      }
     }
 
     const rawAccentId = parsed.brand?.accentId
@@ -64,7 +76,7 @@ function readStoredState() {
       : DEFAULT_BRAND.accentId
 
     return {
-      version: 5,
+      version: 6,
       brand: {
         name: String(parsed.brand?.name || base.brand.name).slice(0, 32),
         tagline: String(parsed.brand?.tagline || base.brand.tagline).slice(0, 72),
@@ -77,6 +89,7 @@ function readStoredState() {
       bookingsByPreset,
       showLiveSeatCountByPreset,
       myPassIdsByPreset,
+      storefrontByPreset,
     }
   } catch {
     return createInitialDemoState(urlPreset || 'treks')
@@ -85,6 +98,17 @@ function readStoredState() {
 
 export function DemoProvider({ children }) {
   const [state, setState] = useState(() => readStoredState())
+  const [sessionVideoByPreset, setSessionVideoByPreset] = useState({})
+  const sessionVideoRef = useRef({})
+
+  useEffect(() => {
+    const urls = sessionVideoRef.current
+    return () => {
+      for (const u of Object.values(urls)) {
+        if (u) URL.revokeObjectURL(u)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -108,6 +132,34 @@ export function DemoProvider({ children }) {
   const accent = useMemo(() => getAccentById(state.brand.accentId), [state.brand.accentId])
   const preset = DEMO_PRESETS[state.activePresetId] || DEMO_PRESETS.treks
   const skin = preset.skin
+
+  const defaultStorefront = useMemo(
+    () => createDefaultStorefront(preset.id),
+    [preset.id]
+  )
+  const storedStorefront = state.storefrontByPreset?.[preset.id]
+  const activeSessionVideo = sessionVideoByPreset[preset.id] || ''
+  const storefront = useMemo(() => {
+    const merged = { ...defaultStorefront, ...(storedStorefront || {}) }
+    if (merged.heroMediaType === 'video' && activeSessionVideo) {
+      return { ...merged, heroVideoUrl: activeSessionVideo, isLocalVideoSession: true }
+    }
+    return { ...merged, isLocalVideoSession: false }
+  }, [defaultStorefront, storedStorefront, activeSessionVideo])
+
+  const clearSessionVideoForPreset = useCallback((presetId) => {
+    const existing = sessionVideoRef.current[presetId]
+    if (existing) {
+      URL.revokeObjectURL(existing)
+      delete sessionVideoRef.current[presetId]
+    }
+    setSessionVideoByPreset((prev) => {
+      if (!prev[presetId]) return prev
+      const next = { ...prev }
+      delete next[presetId]
+      return next
+    })
+  }, [])
 
   useEffect(() => {
     const root = document.documentElement
@@ -180,6 +232,107 @@ export function DemoProvider({ children }) {
     }))
   }, [])
 
+  const updateStorefront = useCallback(
+    (patch) => {
+      if (Object.prototype.hasOwnProperty.call(patch, 'heroVideoUrl')) {
+        clearSessionVideoForPreset(state.activePresetId)
+      }
+      setState((prev) => {
+        const pid = prev.activePresetId
+        const def = createDefaultStorefront(pid)
+        return {
+          ...prev,
+          storefrontByPreset: {
+            ...prev.storefrontByPreset,
+            [pid]: {
+              ...def,
+              ...(prev.storefrontByPreset?.[pid] || {}),
+              ...patch,
+            },
+          },
+        }
+      })
+    },
+    [clearSessionVideoForPreset, state.activePresetId]
+  )
+
+  const setSessionHeroVideo = useCallback(
+    (file) => {
+      if (!file) return ''
+      const pid = state.activePresetId
+      const existing = sessionVideoRef.current[pid]
+      if (existing) URL.revokeObjectURL(existing)
+      const blobUrl = URL.createObjectURL(file)
+      sessionVideoRef.current[pid] = blobUrl
+      setSessionVideoByPreset((prev) => ({ ...prev, [pid]: blobUrl }))
+      setState((prev) => {
+        const activeId = prev.activePresetId
+        const def = createDefaultStorefront(activeId)
+        return {
+          ...prev,
+          storefrontByPreset: {
+            ...prev.storefrontByPreset,
+            [activeId]: {
+              ...def,
+              ...(prev.storefrontByPreset?.[activeId] || {}),
+              heroMediaType: 'video',
+            },
+          },
+        }
+      })
+      return blobUrl
+    },
+    [state.activePresetId]
+  )
+
+  const restoreStorefrontDefaults = useCallback(
+    (section = 'all') => {
+      const pid = state.activePresetId
+      if (section === 'hero' || section === 'all') {
+        clearSessionVideoForPreset(pid)
+      }
+      setState((prev) => {
+        const activeId = prev.activePresetId
+        const def = createDefaultStorefront(activeId)
+        const current = { ...def, ...(prev.storefrontByPreset?.[activeId] || {}) }
+        let next = current
+        if (section === 'copy') {
+          next = {
+            ...current,
+            heroHeadline: def.heroHeadline,
+            heroSubtitle: def.heroSubtitle,
+            heroCtaLabel: def.heroCtaLabel,
+            scheduleHeading: def.scheduleHeading,
+            scheduleSubtitle: def.scheduleSubtitle,
+            cabinTitle: def.cabinTitle,
+            cabinDescription: def.cabinDescription,
+          }
+        } else if (section === 'hero') {
+          next = {
+            ...current,
+            heroMediaType: def.heroMediaType,
+            heroVideoUrl: def.heroVideoUrl,
+            heroPhotoUrl: def.heroPhotoUrl,
+          }
+        } else if (section === 'exterior') {
+          next = { ...current, defaultExteriorPhoto: def.defaultExteriorPhoto }
+        } else if (section === 'interior') {
+          next = { ...current, defaultInteriorPhoto: def.defaultInteriorPhoto }
+        } else {
+          next = def
+        }
+        return {
+          ...prev,
+          storefrontByPreset: {
+            ...prev.storefrontByPreset,
+            [activeId]: next,
+          },
+        }
+      })
+    },
+    [clearSessionVideoForPreset, state.activePresetId]
+  )
+
   const setActivePreset = useCallback((presetId) => {
     if (!DEMO_PRESETS[presetId]) return
     setState((prev) => ({
@@ -206,6 +359,10 @@ export function DemoProvider({ children }) {
     setState((prev) => {
       const targetPreset = DEMO_PRESETS[prev.activePresetId] || DEMO_PRESETS.treks
       const current = prev.tripsByPreset[targetPreset.id] || []
+      const customExteriorPhoto = String(tripInput.customExteriorPhoto || '').trim()
+      const customInteriorPhoto = String(tripInput.customInteriorPhoto || '').trim()
+      const resolvedExterior = customExteriorPhoto || tripInput.exteriorPhoto || gallery.exterior
+      const resolvedInterior = customInteriorPhoto || tripInput.interiorPhoto || gallery.interior
       const newTrip = {
         id,
         originCode: String(tripInput.originCode || 'HYD').trim().toUpperCase(),
@@ -224,9 +381,11 @@ export function DemoProvider({ children }) {
             ? tripInput.pickupPoints
             : ['Main Pickup Gate'],
         boardingGate: String(tripInput.boardingGate || 'Bay 01').trim(),
-        cardImage: tripInput.cardImage || gallery.exterior,
-        exteriorPhoto: tripInput.exteriorPhoto || gallery.exterior,
-        interiorPhoto: tripInput.interiorPhoto || gallery.interior,
+        cardImage: customExteriorPhoto || tripInput.cardImage || gallery.exterior,
+        exteriorPhoto: resolvedExterior,
+        interiorPhoto: resolvedInterior,
+        customExteriorPhoto,
+        customInteriorPhoto,
         specs: gallery.specs,
         showLiveCount: tripInput.showLiveCount !== false,
         bookingsOpen: tripInput.bookingsOpen !== false,
@@ -253,22 +412,33 @@ export function DemoProvider({ children }) {
         ...prev,
         tripsByPreset: {
           ...prev.tripsByPreset,
-          [pid]: list.map((t) =>
-            t.id === tripId
-              ? {
-                  ...t,
-                  ...patch,
-                  ...(gallery
-                    ? {
-                        cardImage: t.cardImage || gallery.exterior,
-                        exteriorPhoto: gallery.exterior,
-                        interiorPhoto: gallery.interior,
-                        specs: gallery.specs,
-                      }
-                    : {}),
-                }
-              : t
-          ),
+          [pid]: list.map((t) => {
+            if (t.id !== tripId) return t
+            const hasExtPatch = Object.prototype.hasOwnProperty.call(patch, 'customExteriorPhoto')
+            const hasIntPatch = Object.prototype.hasOwnProperty.call(patch, 'customInteriorPhoto')
+            const customExteriorPhoto = hasExtPatch
+              ? String(patch.customExteriorPhoto || '').trim()
+              : String(t.customExteriorPhoto || '').trim()
+            const customInteriorPhoto = hasIntPatch
+              ? String(patch.customInteriorPhoto || '').trim()
+              : String(t.customInteriorPhoto || '').trim()
+            const exteriorPhoto =
+              customExteriorPhoto || (gallery ? gallery.exterior : t.exteriorPhoto)
+            const interiorPhoto =
+              customInteriorPhoto || (gallery ? gallery.interior : t.interiorPhoto)
+            const cardImage =
+              customExteriorPhoto || (gallery ? gallery.exterior : t.cardImage)
+            return {
+              ...t,
+              ...patch,
+              customExteriorPhoto,
+              customInteriorPhoto,
+              exteriorPhoto,
+              interiorPhoto,
+              cardImage,
+              specs: gallery ? gallery.specs : t.specs,
+            }
+          }),
         },
       }
     })
@@ -589,6 +759,11 @@ export function DemoProvider({ children }) {
   }, [])
 
   const resetDemo = useCallback(() => {
+    for (const u of Object.values(sessionVideoRef.current)) {
+      if (u) URL.revokeObjectURL(u)
+    }
+    sessionVideoRef.current = {}
+    setSessionVideoByPreset({})
     const fresh = createInitialDemoState(state.activePresetId)
     setState(fresh)
     try {
@@ -610,11 +785,16 @@ export function DemoProvider({ children }) {
       activePresetId: state.activePresetId,
       preset,
       skin,
+      storefront,
+      defaultStorefront,
       trips,
       bookings,
       myBookings,
       showLiveSeatCount,
       updateBrand,
+      updateStorefront,
+      restoreStorefrontDefaults,
+      setSessionHeroVideo,
       setActivePreset,
       setGlobalShowLiveSeatCount,
       addTrip,
@@ -639,11 +819,16 @@ export function DemoProvider({ children }) {
       state.activePresetId,
       preset,
       skin,
+      storefront,
+      defaultStorefront,
       trips,
       bookings,
       myBookings,
       showLiveSeatCount,
       updateBrand,
+      updateStorefront,
+      restoreStorefrontDefaults,
+      setSessionHeroVideo,
       setActivePreset,
       setGlobalShowLiveSeatCount,
       addTrip,

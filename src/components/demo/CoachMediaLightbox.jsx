@@ -5,7 +5,7 @@ import { useDemo } from '../../context/DemoContext'
 import { EASE_EDITORIAL } from '../../lib/motion'
 
 export default function CoachMediaLightbox({ trip, onClose, onBook }) {
-  const { skin, preset } = useDemo()
+  const { skin, preset, storefront, defaultStorefront } = useDemo()
   const prefersReduced = useReducedMotion()
   const [view, setView] = useState('exterior')
 
@@ -20,7 +20,25 @@ export default function CoachMediaLightbox({ trip, onClose, onBook }) {
 
   if (!trip) return null
 
-  const activePhoto = view === 'interior' ? trip.interiorPhoto : trip.exteriorPhoto
+  const exteriorOverridden =
+    Boolean(storefront?.defaultExteriorPhoto) &&
+    storefront.defaultExteriorPhoto !== defaultStorefront?.defaultExteriorPhoto
+  const interiorOverridden =
+    Boolean(storefront?.defaultInteriorPhoto) &&
+    storefront.defaultInteriorPhoto !== defaultStorefront?.defaultInteriorPhoto
+
+  const resolvedExterior =
+    trip.customExteriorPhoto ||
+    (exteriorOverridden
+      ? storefront.defaultExteriorPhoto
+      : trip.exteriorPhoto || storefront?.defaultExteriorPhoto)
+  const resolvedInterior =
+    trip.customInteriorPhoto ||
+    (interiorOverridden
+      ? storefront.defaultInteriorPhoto
+      : trip.interiorPhoto || storefront?.defaultInteriorPhoto)
+
+  const activePhoto = view === 'interior' ? resolvedInterior : resolvedExterior
   const activeCaption =
     view === 'interior'
       ? `${trip.vehicle} — Cabin Seating & Climate Control`

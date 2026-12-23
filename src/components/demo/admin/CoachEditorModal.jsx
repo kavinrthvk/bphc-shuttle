@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { AlertCircle, BusFront, Check, X } from 'lucide-react'
+import { AlertCircle, BusFront, Check, RotateCcw, Upload, X } from 'lucide-react'
 import { COACH_GALLERY_OPTIONS } from '../../../data/demoPresets'
 import { useDemo } from '../../../context/DemoContext'
 import { EASE_EDITORIAL } from '../../../lib/motion'
+import { compressImageFile, isSafeMediaUrl } from '../../../lib/mediaUtils'
 
 export default function CoachEditorModal({ trip, onClose, onSaved }) {
   const { preset, skin, accent, addTrip, updateTrip } = useDemo()
   const prefersReduced = useReducedMotion()
   const isEditing = Boolean(trip)
+
+  const extFileRef = useRef(null)
+  const intFileRef = useRef(null)
 
   const defaultGallery =
     COACH_GALLERY_OPTIONS.find((g) => g.exterior === trip?.exteriorPhoto)?.id ||
@@ -30,9 +34,16 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
     (trip?.pickupPoints || ['Gachibowli Circle', 'Kondapur Junction']).join(', ')
   )
   const [galleryId, setGalleryId] = useState(defaultGallery)
+  const [customExteriorPhoto, setCustomExteriorPhoto] = useState(trip?.customExteriorPhoto || '')
+  const [customInteriorPhoto, setCustomInteriorPhoto] = useState(trip?.customInteriorPhoto || '')
+  const [uploadingField, setUploadingField] = useState('')
+  const [mediaError, setMediaError] = useState('')
   const [showLiveCount, setShowLiveCount] = useState(trip ? trip.showLiveCount !== false : true)
   const [bookingsOpen, setBookingsOpen] = useState(trip ? trip.bookingsOpen !== false : true)
   const [error, setError] = useState('')
+
+  const activeGallery =
+    COACH_GALLERY_OPTIONS.find((g) => g.id === galleryId) || COACH_GALLERY_OPTIONS[0]
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -41,6 +52,33 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
+
+  const handlePhotoUpload = async (field, e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setMediaError('')
+    setUploadingField(field)
+    try {
+      const compressed = await compressImageFile(file, { maxWidth: 1600, quality: 0.82 })
+      if (field === 'exterior') setCustomExteriorPhoto(compressed)
+      else setCustomInteriorPhoto(compressed)
+    } catch (err) {
+      setMediaError(err.message || 'Could not process image file.')
+    } finally {
+      setUploadingField('')
+    }
+  }
+
+  const handlePhotoUrl = (field, value) => {
+    if (!isSafeMediaUrl(value)) {
+      setMediaError('Enter a valid https://, http://, or local /path URL.')
+      return
+    }
+    setMediaError('')
+    if (field === 'exterior') setCustomExteriorPhoto(value)
+    else setCustomInteriorPhoto(value)
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -70,6 +108,8 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
       boardingGate: boardingGate.trim() || 'Bay 01',
       pickupPoints: cleanPickups.length > 0 ? cleanPickups : ['Main Pickup Point'],
       galleryId,
+      customExteriorPhoto: customExteriorPhoto.trim(),
+      customInteriorPhoto: customInteriorPhoto.trim(),
       showLiveCount,
       bookingsOpen,
     }
@@ -379,41 +419,190 @@ export default function CoachEditorModal({ trip, onClose, onSaved }) {
           </div>
 
           {/* Coach Photo Gallery Selection */}
-          <div>
-            <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#A49E93] mb-2">
-              Coach Photo Set
-            </p>
-            <div className="grid grid-cols-3 gap-2.5">
-              {COACH_GALLERY_OPTIONS.map((opt) => {
-                const selected = galleryId === opt.id
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setGalleryId(opt.id)}
-                    className="rounded-[6px] overflow-hidden text-left transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: skin.pageBg,
-                      border: `1px solid ${selected ? 'rgba(255, 255, 255, 0.45)' : skin.hairline}`,
-                    }}
-                  >
-                    <div className="relative aspect-[16/10] bg-black">
-                      <img src={opt.interior} alt={opt.label} className="w-full h-full object-cover" />
-                      {selected && (
-                        <span
-                          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center bg-[#F7F5F0] text-[#111111]"
-                        >
-                          <Check className="w-3 h-3" aria-hidden="true" />
-                        </span>
-                      )}
-                    </div>
-                    <p className="px-2 py-1.5 text-[11px] font-medium text-[#E5DFD3] truncate">
-                      {opt.label}
-                    </p>
-                  </button>
-                )
-              })}
+          <div className="space-y-3.5">
+            <div>
+              <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#A49E93] mb-2">
+                Coach Photo Set
+              </p>
+              <div className="grid grid-cols-3 gap-2.5">
+                {COACH_GALLERY_OPTIONS.map((opt) => {
+                  const selected =
+                    galleryId === opt.id && !customExteriorPhoto && !customInteriorPhoto
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setGalleryId(opt.id)
+                        setCustomExteriorPhoto('')
+                        setCustomInteriorPhoto('')
+                        setMediaError('')
+                      }}
+                      className="rounded-[6px] overflow-hidden text-left transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: skin.pageBg,
+                        border: `1px solid ${selected ? 'rgba(255, 255, 255, 0.45)' : skin.hairline}`,
+                      }}
+                    >
+                      <div className="relative aspect-[16/10] bg-black">
+                        <img src={opt.interior} alt={opt.label} className="w-full h-full object-cover" />
+                        {selected && (
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center bg-[#F7F5F0] text-[#111111]">
+                            <Check className="w-3 h-3" aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
+                      <p className="px-2 py-1.5 text-[11px] font-medium text-[#E5DFD3] truncate">
+                        {opt.label}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
+
+            {/* Optional Custom Per-Departure Bus Photos */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Custom Exterior Photo */}
+              <div
+                className="rounded-[6px] p-3 space-y-2.5"
+                style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#A49E93]">
+                    Custom Exterior Photo
+                  </span>
+                  {customExteriorPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomExteriorPhoto('')}
+                      className="inline-flex items-center gap-1 text-[10.5px] text-[#B4AEA2] hover:text-white cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className="aspect-[16/10] w-full rounded-[4px] overflow-hidden bg-black"
+                  style={{ border: `1px solid ${skin.hairline}` }}
+                >
+                  <img
+                    src={customExteriorPhoto || activeGallery.exterior}
+                    alt="Departure exterior preview"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </div>
+
+                <input
+                  id="coach-custom-exterior-url"
+                  type="text"
+                  value={customExteriorPhoto.startsWith('data:image/') ? '' : customExteriorPhoto}
+                  onChange={(e) => handlePhotoUrl('exterior', e.target.value)}
+                  placeholder={
+                    customExteriorPhoto.startsWith('data:image/')
+                      ? 'Uploaded image active'
+                      : 'Paste exterior URL…'
+                  }
+                  className="w-full rounded-[5px] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F5F1E8] placeholder:text-[#787268]"
+                  style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+                />
+
+                <input
+                  ref={extFileRef}
+                  id="coach-custom-exterior-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handlePhotoUpload('exterior', e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingField === 'exterior'}
+                  onClick={() => extFileRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-[5px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#E5DFD3] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-45"
+                  style={{ border: `1px solid ${skin.hairlineStrong}` }}
+                >
+                  <Upload className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {uploadingField === 'exterior' ? 'Compressing…' : 'Upload Exterior'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Custom Cabin Interior Photo */}
+              <div
+                className="rounded-[6px] p-3 space-y-2.5"
+                style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairline}` }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#A49E93]">
+                    Custom Cabin Interior Photo
+                  </span>
+                  {customInteriorPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomInteriorPhoto('')}
+                      className="inline-flex items-center gap-1 text-[10.5px] text-[#B4AEA2] hover:text-white cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className="aspect-[16/10] w-full rounded-[4px] overflow-hidden bg-black"
+                  style={{ border: `1px solid ${skin.hairline}` }}
+                >
+                  <img
+                    src={customInteriorPhoto || activeGallery.interior}
+                    alt="Departure cabin interior preview"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </div>
+
+                <input
+                  id="coach-custom-interior-url"
+                  type="text"
+                  value={customInteriorPhoto.startsWith('data:image/') ? '' : customInteriorPhoto}
+                  onChange={(e) => handlePhotoUrl('interior', e.target.value)}
+                  placeholder={
+                    customInteriorPhoto.startsWith('data:image/')
+                      ? 'Uploaded image active'
+                      : 'Paste interior URL…'
+                  }
+                  className="w-full rounded-[5px] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F5F1E8] placeholder:text-[#787268]"
+                  style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+                />
+
+                <input
+                  ref={intFileRef}
+                  id="coach-custom-interior-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handlePhotoUpload('interior', e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingField === 'interior'}
+                  onClick={() => intFileRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-[5px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#E5DFD3] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-45"
+                  style={{ border: `1px solid ${skin.hairlineStrong}` }}
+                >
+                  <Upload className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {uploadingField === 'interior' ? 'Compressing…' : 'Upload Interior'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {mediaError && (
+              <p className="text-[12px] text-[#F0B69F]">{mediaError}</p>
+            )}
           </div>
 
           {/* Toggles */}

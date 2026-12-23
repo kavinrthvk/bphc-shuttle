@@ -866,7 +866,7 @@ export const DEMO_PRESETS = {
         departureTime: '06:30 PM',
         arrivalTime: '07:45 PM',
         duration: '1h 15m',
-        vehicle: '22-Seater AC',
+        vehicle: '16-Seater Executive AC',
         capacity: 16,
         price: 340,
         pickupPoints: ['Q-City Main Gate', 'Nanakramguda Circle', 'Khajaguda'],
@@ -1060,12 +1060,54 @@ export const DEMO_PRESETS = {
 
 export const PRESET_ORDER = ['treks', 'weddings', 'charters']
 
+export function createDefaultStorefront(presetId = 'treks') {
+  const safePreset = PRESET_ORDER.includes(presetId) ? presetId : 'treks'
+  const p = DEMO_PRESETS[safePreset]
+
+  const scheduleHeading =
+    safePreset === 'treks' ? 'Weekend departures.' : 'Departure Schedule'
+  const scheduleSubtitle =
+    safePreset === 'treks'
+      ? 'Overnight coaches with live seat tracking.'
+      : safePreset === 'weddings'
+        ? 'Scheduled transfers for the celebration.'
+        : ''
+  const cabinTitle =
+    safePreset === 'treks'
+      ? '24-Seater Volvo Sleeper'
+      : safePreset === 'weddings'
+        ? 'Executive Guest Cabin'
+        : 'Coach Interior'
+  const cabinDescription =
+    safePreset === 'treks'
+      ? '2×1 Reclining Cabin'
+      : safePreset === 'weddings'
+        ? 'Quilted tan leather captain chairs, chilled refreshments, and valet luggage care.'
+        : ''
+
+  return {
+    heroHeadline: `${p.hero.headlineTop} ${p.hero.headlineBottom}`,
+    heroSubtitle: p.hero.subcopy,
+    heroCtaLabel: p.hero.ctaLabel,
+    scheduleHeading,
+    scheduleSubtitle,
+    cabinTitle,
+    cabinDescription,
+    heroMediaType: 'video',
+    heroVideoUrl: p.skin.heroVideo,
+    heroPhotoUrl: p.skin.heroImage,
+    defaultExteriorPhoto: p.fleetShowcase.exteriorImage,
+    defaultInteriorPhoto: p.fleetShowcase.interiorImage,
+  }
+}
+
 export function createInitialDemoState(initialPresetId = 'treks') {
   const safePreset = PRESET_ORDER.includes(initialPresetId) ? initialPresetId : 'treks'
   const tripsByPreset = {}
   const bookingsByPreset = {}
   const showLiveSeatCountByPreset = {}
   const myPassIdsByPreset = {}
+  const storefrontByPreset = {}
 
   for (const id of PRESET_ORDER) {
     tripsByPreset[id] = DEMO_PRESETS[id].trips.map((t) => ({
@@ -1076,16 +1118,18 @@ export function createInitialDemoState(initialPresetId = 'treks') {
     bookingsByPreset[id] = DEMO_PRESETS[id].seedBookings.map((b) => ({ ...b }))
     showLiveSeatCountByPreset[id] = true
     myPassIdsByPreset[id] = []
+    storefrontByPreset[id] = createDefaultStorefront(id)
   }
 
   return {
-    version: 5,
+    version: 6,
     brand: { ...DEFAULT_BRAND },
     activePresetId: safePreset,
     tripsByPreset,
     bookingsByPreset,
     showLiveSeatCountByPreset,
     myPassIdsByPreset,
+    storefrontByPreset,
   }
 }
 

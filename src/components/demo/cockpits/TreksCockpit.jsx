@@ -135,6 +135,8 @@ export default function TreksCockpit({
   activeTrip,
   dockedPass,
   brandName,
+  storefront,
+  resolvedInteriorPhoto,
   onSelectTrip,
   onBookTrip,
   onInspectPass,
@@ -157,6 +159,13 @@ export default function TreksCockpit({
   const passMeta = activeTrip
     ? `${activeTrip.departureTime} · ${activeTrip.boardingGate.split('·')[0].trim()}`
     : '09:30 PM · Bay 02'
+
+  const scheduleHeading = storefront?.scheduleHeading || 'Weekend departures.'
+  const scheduleSubtitle =
+    storefront?.scheduleSubtitle ?? 'Overnight coaches with live seat tracking.'
+  const cabinTitle = storefront?.cabinTitle || '24-Seater Volvo Sleeper'
+  const cabinDescription = storefront?.cabinDescription ?? '2×1 Reclining Cabin'
+  const cabinPhoto = resolvedInteriorPhoto || '/demo/coach-volvo-interior.jpg'
 
   useEffect(() => {
     let active = true
@@ -196,11 +205,13 @@ export default function TreksCockpit({
         {/* Minimal Header over Sticky Pinned Video Backdrop */}
         <div className="mb-5">
           <h2 className="font-editorial text-[36px] sm:text-[44px] font-normal leading-[1.02] text-[#F7F5F0]">
-            Weekend departures.
+            {scheduleHeading}
           </h2>
-          <p className="mt-1.5 text-[14.5px] text-white/75">
-            Overnight coaches with live seat tracking.
-          </p>
+          {scheduleSubtitle && (
+            <p className="mt-1.5 text-[14.5px] text-white/75">
+              {scheduleSubtitle}
+            </p>
+          )}
         </div>
 
         {/* Unified Glass Bento Grid (Mobile order: 3 route cards -> QR Pass -> Volvo Cabin) */}
@@ -318,8 +329,8 @@ export default function TreksCockpit({
               aria-label="Inspect Volvo sleeper cabin"
             >
               <img
-                src="/demo/coach-volvo-interior.jpg"
-                alt="Dark reclining touring coach cabin interior"
+                src={cabinPhoto}
+                alt={cabinTitle}
                 className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
               />
               <div
@@ -328,9 +339,11 @@ export default function TreksCockpit({
               />
               <div className="absolute inset-x-0 bottom-0 p-5">
                 <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.14em] text-[#F7F5F0]">
-                  24-Seater Volvo Sleeper
+                  {cabinTitle}
                 </p>
-                <p className="text-[12.5px] text-white/70 mt-0.5">2×1 Reclining Cabin</p>
+                {cabinDescription && (
+                  <p className="text-[12.5px] text-white/70 mt-0.5">{cabinDescription}</p>
+                )}
               </div>
             </button>
           </div>

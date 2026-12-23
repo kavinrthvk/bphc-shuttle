@@ -23,10 +23,11 @@ export default function HeroAmbientMotion({
   reducedMotion,
 }) {
   const videoRef = useRef(null)
-  const [videoFailed, setVideoFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState('')
 
   const poster = posterSrc || imageSrc
   const focalClass = MOBILE_FOCAL[preset] || 'object-center'
+  const videoFailed = Boolean(videoSrc) && failedSrc === videoSrc
   const showVideo = Boolean(videoSrc) && !reducedMotion && !videoFailed
 
   useEffect(() => {
@@ -34,8 +35,10 @@ export default function HeroAmbientMotion({
     const el = videoRef.current
     const maybePromise = el.play()
     if (maybePromise && typeof maybePromise.catch === 'function') {
-      maybePromise.catch(() => {
-        setVideoFailed(true)
+      maybePromise.catch((err) => {
+        if (err?.name !== 'AbortError') {
+          setFailedSrc(videoSrc)
+        }
       })
     }
     return undefined
@@ -58,6 +61,7 @@ export default function HeroAmbientMotion({
         <div className="relative h-full w-full scale-[1.06]">
           {showVideo ? (
             <video
+              key={videoSrc}
               ref={videoRef}
               src={videoSrc}
               poster={poster}
@@ -67,7 +71,7 @@ export default function HeroAmbientMotion({
               playsInline
               preload="metadata"
               aria-hidden="true"
-              onError={() => setVideoFailed(true)}
+              onError={() => setFailedSrc(videoSrc)}
               className={`h-full w-full object-cover ${focalClass} ${gradeClass}`}
             />
           ) : (

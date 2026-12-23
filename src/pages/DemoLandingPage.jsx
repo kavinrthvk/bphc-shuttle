@@ -34,6 +34,8 @@ export default function DemoLandingPage() {
     activePresetId,
     preset,
     skin,
+    storefront,
+    defaultStorefront,
     trips,
     bookings,
     myBookings,
@@ -186,6 +188,39 @@ export default function DemoLandingPage() {
   const isTreks = activePresetId === 'treks'
   const isCharters = activePresetId === 'charters'
 
+  const defaultHeroHeadline = `${preset.hero.headlineTop} ${preset.hero.headlineBottom}`.trim()
+  const activeHeroHeadline = (storefront.heroHeadline ?? defaultHeroHeadline).trim() || defaultHeroHeadline
+  const isDefaultHeadline = activeHeroHeadline === defaultHeroHeadline
+  const customHeadlineLines = activeHeroHeadline
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const heroSubtitle = storefront.heroSubtitle ?? preset.hero.subcopy
+  const heroCtaLabel = storefront.heroCtaLabel?.trim() || preset.hero.ctaLabel
+
+  const heroVideoSrc = storefront.heroMediaType === 'video' ? storefront.heroVideoUrl : ''
+  const heroPosterSrc = storefront.heroPhotoUrl || skin.heroPoster
+  const heroImageSrc = storefront.heroPhotoUrl || skin.heroImage
+
+  const exteriorOverridden =
+    Boolean(storefront.defaultExteriorPhoto) &&
+    storefront.defaultExteriorPhoto !== defaultStorefront.defaultExteriorPhoto
+  const interiorOverridden =
+    Boolean(storefront.defaultInteriorPhoto) &&
+    storefront.defaultInteriorPhoto !== defaultStorefront.defaultInteriorPhoto
+
+  const resolvedExteriorPhoto =
+    activeTrip?.customExteriorPhoto ||
+    (exteriorOverridden
+      ? storefront.defaultExteriorPhoto
+      : activeTrip?.exteriorPhoto || storefront.defaultExteriorPhoto)
+
+  const resolvedInteriorPhoto =
+    activeTrip?.customInteriorPhoto ||
+    (interiorOverridden
+      ? storefront.defaultInteriorPhoto
+      : activeTrip?.interiorPhoto || storefront.defaultInteriorPhoto)
+
   const fleetAnchor = isWedding
     ? '#cabin-strip'
     : isCharters
@@ -209,44 +244,63 @@ export default function DemoLandingPage() {
           }`}
         >
           <h1
-            key={`h1-${activePresetId}`}
+            key={`h1-${activePresetId}-${activeHeroHeadline}`}
             className={`text-[#F7F5F0] ${
               isGrotesk
                 ? 'font-sans font-semibold text-[38px] sm:text-[52px] lg:text-[56px] xl:text-[62px] leading-[1.04] tracking-[-0.035em]'
                 : 'font-editorial font-normal text-[50px] sm:text-[68px] lg:text-[82px] leading-[0.94] tracking-[-0.02em]'
             }`}
           >
-            <span className={`block overflow-hidden pb-1 ${isGrotesk ? 'sm:whitespace-nowrap' : ''}`}>
-              <motion.span
-                className="block"
-                initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.58, ease: EASE_EDITORIAL }}
-              >
-                {preset.hero.headlineTop}
-              </motion.span>
-            </span>
-            <span className="block overflow-hidden pb-1">
-              <motion.span
-                className="block"
-                initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.62, delay: 0.08, ease: EASE_EDITORIAL }}
-              >
-                {preset.hero.headlineBottom}
-              </motion.span>
-            </span>
+            {isDefaultHeadline ? (
+              <>
+                <span className={`block overflow-hidden pb-1 ${isGrotesk ? 'sm:whitespace-nowrap' : ''}`}>
+                  <motion.span
+                    className="block"
+                    initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.58, ease: EASE_EDITORIAL }}
+                  >
+                    {preset.hero.headlineTop}
+                  </motion.span>
+                </span>
+                <span className="block overflow-hidden pb-1">
+                  <motion.span
+                    className="block"
+                    initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.62, delay: 0.08, ease: EASE_EDITORIAL }}
+                  >
+                    {preset.hero.headlineBottom}
+                  </motion.span>
+                </span>
+              </>
+            ) : (
+              customHeadlineLines.map((line, idx) => (
+                <span key={`${idx}-${line}`} className="block overflow-hidden pb-1">
+                  <motion.span
+                    className="block"
+                    initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.58, delay: idx * 0.08, ease: EASE_EDITORIAL }}
+                  >
+                    {line}
+                  </motion.span>
+                </span>
+              ))
+            )}
           </h1>
 
-          <motion.p
-            key={`sub-${activePresetId}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.16, ease: EASE_EDITORIAL }}
-            className="mt-4 sm:mt-5 text-[15px] sm:text-[17px] leading-relaxed text-[#F7F5F0]/88 max-w-[460px] text-pretty"
-          >
-            {preset.hero.subcopy}
-          </motion.p>
+          {heroSubtitle && (
+            <motion.p
+              key={`sub-${activePresetId}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.16, ease: EASE_EDITORIAL }}
+              className="mt-4 sm:mt-5 text-[15px] sm:text-[17px] leading-relaxed text-[#F7F5F0]/88 max-w-[460px] text-pretty"
+            >
+              {heroSubtitle}
+            </motion.p>
+          )}
 
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -259,7 +313,7 @@ export default function DemoLandingPage() {
               onClick={handleScrollToDepartures}
               className="whitespace-nowrap inline-flex items-center gap-2.5 rounded-[6px] bg-[#F7F5F0] hover:bg-white text-[#111111] px-6 py-3.5 text-[14.5px] font-semibold shadow-[0_14px_36px_rgba(0,0,0,0.42)] active:scale-[0.98] transition-[background-color,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85"
             >
-              <span>{preset.hero.ctaLabel}</span>
+              <span>{heroCtaLabel}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </motion.div>
@@ -538,9 +592,9 @@ export default function DemoLandingPage() {
               <HeroAmbientMotion
                 key="treks-pinned"
                 preset="treks"
-                videoSrc={skin.heroVideo}
-                posterSrc={skin.heroPoster}
-                imageSrc={skin.heroImage}
+                videoSrc={heroVideoSrc}
+                posterSrc={heroPosterSrc}
+                imageSrc={heroImageSrc}
                 parallaxX={parallaxX}
                 parallaxY={parallaxY}
                 reducedMotion={Boolean(prefersReduced)}
@@ -565,6 +619,8 @@ export default function DemoLandingPage() {
               activeTrip={activeTrip}
               dockedPass={dockedPass}
               brandName={brand.name || 'YOUR BRAND'}
+              storefront={storefront}
+              resolvedInteriorPhoto={resolvedInteriorPhoto}
               onSelectTrip={setActiveTripId}
               onBookTrip={(id) => setBookingTripId(id)}
               onInspectPass={(code) => openPassModal(code)}
@@ -597,9 +653,9 @@ export default function DemoLandingPage() {
                 <HeroAmbientMotion
                   key={activePresetId}
                   preset={activePresetId}
-                  videoSrc={skin.heroVideo}
-                  posterSrc={skin.heroPoster}
-                  imageSrc={skin.heroImage}
+                  videoSrc={heroVideoSrc}
+                  posterSrc={heroPosterSrc}
+                  imageSrc={heroImageSrc}
                   parallaxX={parallaxX}
                   parallaxY={parallaxY}
                   reducedMotion={Boolean(prefersReduced)}
@@ -616,6 +672,8 @@ export default function DemoLandingPage() {
               activeTrip={activeTrip}
               dockedPass={dockedPass}
               brandName={brand.name || 'YOUR BRAND'}
+              storefront={storefront}
+              resolvedInteriorPhoto={resolvedInteriorPhoto}
               onSelectTrip={setActiveTripId}
               onBookTrip={(id) => setBookingTripId(id)}
               onInspectPass={(code) => openPassModal(code)}
@@ -627,6 +685,9 @@ export default function DemoLandingPage() {
               activeTrip={activeTrip}
               dockedPass={dockedPass}
               brandName={brand.name || 'YOUR BRAND'}
+              storefront={storefront}
+              resolvedExteriorPhoto={resolvedExteriorPhoto}
+              resolvedInteriorPhoto={resolvedInteriorPhoto}
               onSelectTrip={setActiveTripId}
               onBookTrip={(id) => setBookingTripId(id)}
               onInspectPass={(code) => openPassModal(code)}

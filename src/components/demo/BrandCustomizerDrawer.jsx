@@ -32,6 +32,7 @@ export default function BrandCustomizerDrawer({ open, onClose }) {
     const next = new URLSearchParams(searchParams)
     next.set('preset', id)
     setSearchParams(next, { replace: true })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   const handleLogoUpload = (e) => {

@@ -148,6 +148,8 @@ export default function WeddingsCockpit({
   activeTrip,
   dockedPass,
   brandName,
+  storefront,
+  resolvedInteriorPhoto,
   onSelectTrip,
   onBookTrip,
   onInspectPass,
@@ -171,6 +173,14 @@ export default function WeddingsCockpit({
   const passMeta = activeTrip
     ? `${activeTrip.departureDate} · ${activeTrip.departureTime}`
     : '26 Dec · 04:30 PM'
+
+  const scheduleHeading = storefront?.scheduleHeading || 'Departure Schedule'
+  const scheduleSubtitle = storefront?.scheduleSubtitle ?? 'Scheduled transfers for the celebration.'
+  const cabinTitle = storefront?.cabinTitle || 'Executive Guest Cabin'
+  const cabinDescription =
+    storefront?.cabinDescription ??
+    'Quilted tan leather captain chairs, chilled refreshments, and valet luggage care.'
+  const cabinPhoto = resolvedInteriorPhoto || '/demo/coach-sprinter-interior.jpg'
 
   useEffect(() => {
     let active = true
@@ -209,11 +219,13 @@ export default function WeddingsCockpit({
         {/* Centered Serif Header */}
         <div className="text-center max-w-[780px] mx-auto">
           <h2 className="font-editorial uppercase tracking-[0.06em] text-[34px] sm:text-[46px] font-normal leading-[1.06] text-[#1C1917]">
-            Departure Schedule
+            {scheduleHeading}
           </h2>
-          <p className="mt-2.5 text-[15px] text-[#57534E]">
-            Scheduled transfers for the celebration.
-          </p>
+          {scheduleSubtitle && (
+            <p className="mt-2.5 text-[15px] text-[#57534E]">
+              {scheduleSubtitle}
+            </p>
+          )}
         </div>
 
         {/* 3 Crisp Pure-White Elevated Ticket Cards (cascading upward left-to-right) */}
@@ -244,8 +256,8 @@ export default function WeddingsCockpit({
             aria-label="Inspect guest cabin interior"
           >
             <img
-              src="/demo/coach-sprinter-interior.jpg"
-              alt="Warm leather executive guest shuttle cabin interior"
+              src={cabinPhoto}
+              alt={cabinTitle}
               className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
             />
           </button>
@@ -253,11 +265,13 @@ export default function WeddingsCockpit({
           {/* Center: Minimal 2-line cabin comfort note + Reserve */}
           <div className="lg:col-span-4 p-6 sm:p-7 flex flex-col justify-center gap-3">
             <h3 className="font-editorial text-[28px] leading-[1.1] font-medium text-[#1C1917]">
-              Executive Guest Cabin
+              {cabinTitle}
             </h3>
-            <p className="text-[14px] leading-relaxed text-[#57534E]">
-              Quilted tan leather captain chairs, chilled refreshments, and valet luggage care.
-            </p>
+            {cabinDescription && (
+              <p className="text-[14px] leading-relaxed text-[#57534E]">
+                {cabinDescription}
+              </p>
+            )}
             <div className="pt-1">
               <button
                 type="button"
