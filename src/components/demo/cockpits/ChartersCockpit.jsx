@@ -4,20 +4,24 @@ import QRCode from 'qrcode'
 import { Check } from 'lucide-react'
 import CursorSpotlightCard from '../CursorSpotlightCard'
 
-function CharterRouteCard({ trip, selected, onSelect, onBook }) {
+function CharterRouteCard({ trip, index, selected, reducedMotion, onSelect, onBook }) {
   const canBook = trip.bookingsOpen && trip.remainingSeats > 0
   const isLow = trip.remainingSeats <= 5
-  const fillPct = trip.capacity > 0
-    ? Math.max(8, Math.min(100, Math.round((trip.remainingSeats / trip.capacity) * 100)))
-    : 0
+  const fillRatio =
+    trip.capacity > 0
+      ? Math.max(0.08, Math.min(1, trip.remainingSeats / trip.capacity))
+      : 0
 
   return (
     <article
       data-trip-card={trip.id}
       onMouseEnter={() => onSelect(trip.id)}
       onClick={() => {
-        onSelect(trip.id)
-        if (canBook) onBook(trip.id)
+        if (selected && canBook) {
+          onBook(trip.id)
+        } else {
+          onSelect(trip.id)
+        }
       }}
       className={`group rounded-xl bg-[#FFFFFF] text-[#111827] p-5 border transition-[border-color,box-shadow,transform] duration-200 cursor-pointer ${
         selected
@@ -27,7 +31,7 @@ function CharterRouteCard({ trip, selected, onSelect, onBook }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-sans text-[18px] sm:text-[19px] font-semibold tracking-[-0.02em] text-[#111827] truncate">
+          <h3 className="font-sans text-[18px] sm:text-[19px] font-semibold tracking-[-0.02em] leading-snug text-[#111827]">
             {trip.routeTitle}
           </h3>
           <p className="mt-1 font-mono-tabular text-[12px] text-[#64748B]">
@@ -57,7 +61,7 @@ function CharterRouteCard({ trip, selected, onSelect, onBook }) {
           </p>
         </div>
 
-        {/* Shows seat availability bar by default; swaps to crisp Book Seat button on hover or select */}
+        {/* Animated seat-availability bar by default; swaps to crisp Book Seat button on hover or select */}
         <div className="flex-1 max-w-[200px] flex justify-end">
           <button
             type="button"
@@ -89,10 +93,17 @@ function CharterRouteCard({ trip, selected, onSelect, onBook }) {
                     : trip.availabilityLabel}
             </p>
             <div className="h-[6px] w-full rounded-full bg-[#E2E8F0] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-[width] duration-300"
+              <motion.div
+                initial={reducedMotion ? { scaleX: canBook ? fillRatio : 0 } : { scaleX: 0 }}
+                whileInView={{ scaleX: canBook ? fillRatio : 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0.01 }
+                    : { duration: 0.55, delay: 0.12 + index * 0.08, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="h-full w-full rounded-full origin-left"
                 style={{
-                  width: `${canBook ? fillPct : 0}%`,
                   backgroundColor: isLow ? '#E07A5F' : '#22C55E',
                 }}
               />
@@ -120,11 +131,18 @@ export default function ChartersCockpit({
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
-    offset: ['start end', 'center center'],
+    offset: ['start end', 'start start'],
   })
 
-  const gridY = useTransform(scrollYProgress, [0, 0.85], [38, 0])
-  const gridOpacity = useTransform(scrollYProgress, [0, 0.7], [0.25, 1])
+  // 1. Center column arrives first
+  const centerY = useTransform(scrollYProgress, [0.12, 0.62], [36, 0])
+  const centerOpacity = useTransform(scrollYProgress, [0.12, 0.62], [0.15, 1])
+
+  // 2. Left & Right columns lock in from opposite sides
+  const leftX = useTransform(scrollYProgress, [0.32, 0.9], [-72, 0])
+  const leftOpacity = useTransform(scrollYProgress, [0.32, 0.9], [0, 1])
+  const rightX = useTransform(scrollYProgress, [0.32, 0.9], [72, 0])
+  const rightOpacity = useTransform(scrollYProgress, [0.32, 0.9], [0, 1])
 
   const passCode = dockedPass?.passCode || 'CHR-4092'
   const origin = activeTrip?.originCode || 'GACHIBOWLI'
@@ -161,18 +179,19 @@ export default function ChartersCockpit({
       ref={sectionRef}
       className="relative z-10 min-h-svh flex flex-col justify-center bg-[#11161D] text-[#F7F5F0] py-20 sm:py-24 overflow-x-clip"
     >
-      <motion.div
-        style={prefersReduced ? undefined : { y: gridY, opacity: gridOpacity }}
-        className="max-w-[1280px] w-full mx-auto px-5 sm:px-8 will-change-transform"
-      >
+      <div className="max-w-[1280px] w-full mx-auto px-5 sm:px-8">
         <h2 className="text-center font-sans font-semibold uppercase tracking-[0.06em] text-[26px] sm:text-[34px] text-white">
           Departure Schedule
         </h2>
 
-        {/* Balanced 3-Column Architectural Cockpit */}
+        {/* 3-Column Architectural Cockpit (Mobile priority: Route cards -> QR Pass -> Coach Exterior/Interior) */}
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Left Column: Coach Exterior + Tall Coach Interior */}
-          <div id="charters-cabin" className="scroll-mt-24 lg:col-span-3 flex flex-col gap-3.5">
+          {/* Left Column (desktop) / 3rd (mobile): Coach Exterior + Tall Coach Interior */}
+          <motion.div
+            id="charters-cabin"
+            style={prefersReduced ? undefined : { x: leftX, opacity: leftOpacity }}
+            className="scroll-mt-24 order-3 lg:order-1 lg:col-span-3 flex flex-col gap-3.5 will-change-transform"
+          >
             <button
               type="button"
               onClick={() => activeTrip && onViewCoach?.(activeTrip.id)}
@@ -212,23 +231,31 @@ export default function ChartersCockpit({
                 Coach Interior
               </span>
             </button>
-          </div>
+          </motion.div>
 
-          {/* Center Column: 3 Pure-White Horizontal Departure Cards */}
-          <div className="lg:col-span-5 flex flex-col justify-center gap-3.5">
-            {trips.map((trip) => (
+          {/* Center Column (desktop) / 1st (mobile): 3 Pure-White Horizontal Departure Cards */}
+          <motion.div
+            style={prefersReduced ? undefined : { y: centerY, opacity: centerOpacity }}
+            className="order-1 lg:order-2 lg:col-span-5 flex flex-col justify-center gap-3.5 will-change-transform"
+          >
+            {trips.map((trip, index) => (
               <CharterRouteCard
                 key={trip.id}
                 trip={trip}
+                index={index}
                 selected={activeTrip?.id === trip.id}
+                reducedMotion={Boolean(prefersReduced)}
                 onSelect={onSelectTrip}
                 onBook={onBookTrip}
               />
             ))}
-          </div>
+          </motion.div>
 
-          {/* Right Column: Large Live Frosted-Slate QR Boarding Pass */}
-          <div className="lg:col-span-4 flex">
+          {/* Right Column (desktop) / 2nd (mobile): Large Live Frosted-Slate QR Boarding Pass */}
+          <motion.div
+            style={prefersReduced ? undefined : { x: rightX, opacity: rightOpacity }}
+            className="order-2 lg:order-3 lg:col-span-4 flex will-change-transform"
+          >
             <CursorSpotlightCard
               enableTilt={true}
               reducedMotion={Boolean(prefersReduced)}
@@ -295,9 +322,9 @@ export default function ChartersCockpit({
                 </div>
               </button>
             </CursorSpotlightCard>
-          </div>
+          </motion.div>
         </div>
-      </motion.div>
+      </div>
     </section>
   )
 }

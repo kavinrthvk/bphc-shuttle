@@ -1,11 +1,11 @@
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion'
 
 /**
  * Drop-in cursor-reactive frosted glass card with:
  * - Pure neutral translucent white hairline border (zero tinted borders)
  * - Live pointer-tracking radial specular glass spotlight (--mx, --my)
- * - Optional smooth 3D spring tilt (enableTilt={true} for hero QR pass)
+ * - Optional smooth 3D spring tilt on hover-capable devices only (touch-safe)
  */
 export default function CursorSpotlightCard({
   children,
@@ -17,6 +17,11 @@ export default function CursorSpotlightCard({
   ...rest
 }) {
   const cardRef = useRef(null)
+  const [canHover] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(hover: hover)').matches
+      : true
+  )
   const mx = useMotionValue(0.5)
   const my = useMotionValue(0.5)
 
@@ -27,7 +32,10 @@ export default function CursorSpotlightCard({
   const rotateY = useTransform(smoothX, [0, 1], [-7, 7])
   const rotateX = useTransform(smoothY, [0, 1], [7, -7])
 
+  const tiltActive = enableTilt && !reducedMotion && canHover
+
   const handleMouseMove = (e) => {
+    if (!canHover) return
     const el = cardRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -35,29 +43,28 @@ export default function CursorSpotlightCard({
     const py = e.clientY - rect.top
     el.style.setProperty('--mx', `${px}px`)
     el.style.setProperty('--my', `${py}px`)
-    if (enableTilt && !reducedMotion && rect.width && rect.height) {
+    if (tiltActive && rect.width && rect.height) {
       mx.set(px / rect.width)
       my.set(py / rect.height)
     }
   }
 
   const handleMouseLeave = () => {
-    if (enableTilt) {
+    if (tiltActive) {
       mx.set(0.5)
       my.set(0.5)
     }
   }
 
-  const mergedStyle =
-    enableTilt && !reducedMotion
-      ? {
-          rotateX,
-          rotateY,
-          transformPerspective: 1100,
-          transformStyle: 'preserve-3d',
-          ...style,
-        }
-      : style
+  const mergedStyle = tiltActive
+    ? {
+        rotateX,
+        rotateY,
+        transformPerspective: 1100,
+        transformStyle: 'preserve-3d',
+        ...style,
+      }
+    : style
 
   return (
     <motion.div

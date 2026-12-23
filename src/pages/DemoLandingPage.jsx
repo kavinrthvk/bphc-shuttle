@@ -54,6 +54,11 @@ export default function DemoLandingPage() {
   const [passModalState, setPassModalState] = useState({ open: false, code: '' })
   const [lastBookedPassByPreset, setLastBookedPassByPreset] = useState({})
   const [resetNotice, setResetNotice] = useState(false)
+  const [canHover] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(hover: hover)').matches
+      : false
+  )
 
   const selectedTripId =
     selectedTripState.presetId === activePresetId ? selectedTripState.tripId : ''
@@ -81,7 +86,7 @@ export default function DemoLandingPage() {
   const passY = useTransform(smoothCursorY, [0, 1], [10, -10])
 
   const handleStageMouseMove = (e) => {
-    if (prefersReduced || !heroRef.current) return
+    if (!canHover || prefersReduced || !heroRef.current) return
     const rect = heroRef.current.getBoundingClientRect()
     if (!rect.width || !rect.height) return
     cursorX.set((e.clientX - rect.left) / rect.width)
@@ -118,12 +123,16 @@ export default function DemoLandingPage() {
   const headlineY = useTransform(heroScrollProgress, [0, 1], [0, -56])
   const headlineOpacity = useTransform(heroScrollProgress, [0, 1], [1, 0])
 
-  // Scroll-scrubbed dimming for Treks sticky pinned mountain backdrop
+  // Scroll-scrubbed dimming for Treks sticky pinned mountain video backdrop
   const { scrollYProgress: treksStageProgress } = useScroll({
     target: treksStageRef,
     offset: ['start start', 'end end'],
   })
-  const treksDimOpacity = useTransform(treksStageProgress, [0, 0.85], [0.06, 0.56])
+  const treksBrightness = useTransform(
+    treksStageProgress,
+    [0, 0.78],
+    ['brightness(1)', 'brightness(0.55)']
+  )
 
   const activeTrip = useMemo(() => {
     return trips.find((t) => t.id === selectedTripId) || trips[0] || null
@@ -256,10 +265,10 @@ export default function DemoLandingPage() {
           </motion.div>
         </motion.div>
 
-        {/* Lower-Right Floating Frosted-Glass QR Boarding Pass with Opposite Parallax */}
+        {/* Lower-Right Floating Frosted-Glass QR Boarding Pass with Opposite Parallax (hidden on mobile) */}
         <motion.div
           style={prefersReduced ? undefined : { x: passX, y: passY }}
-          className="lg:col-span-5 flex lg:justify-end self-end pb-1 will-change-transform"
+          className="hidden md:flex lg:col-span-5 lg:justify-end self-end pb-1 will-change-transform"
         >
           <FloatingHeroPass
             preset={preset}
@@ -280,40 +289,73 @@ export default function DemoLandingPage() {
           <CursorSpotlightCard
             reducedMotion={Boolean(prefersReduced)}
             className="w-full rounded-[10px] border-white/[0.12] shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
-            innerClassName="px-4 py-3.5 sm:px-6 sm:py-4"
+            innerClassName="px-4 py-3 sm:px-6 sm:py-4"
             style={{ backgroundColor: skin.glassBarBg }}
           >
-            <div className="grid grid-cols-2 md:grid-cols-12 gap-3.5 sm:gap-4 items-center">
-              {/* Column 1: Borderless Route Selector */}
-              <div className="col-span-2 md:col-span-4 min-w-0">
-                <label
-                  htmlFor="hero-quick-route"
-                  className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-white/55 mb-0.5"
-                >
-                  Route
-                </label>
-                <div className="relative inline-flex items-center w-full">
-                  <select
-                    id="hero-quick-route"
-                    value={activeTrip.id}
-                    onChange={(e) => setActiveTripId(e.target.value)}
-                    className="w-full appearance-none bg-transparent pr-7 py-0.5 text-[14.5px] sm:text-[15.5px] font-medium text-[#F7F5F0] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/60 rounded-[4px] cursor-pointer"
+            <div className="flex flex-col gap-3 md:grid md:grid-cols-12 md:gap-4 md:items-center">
+              {/* Row 1 on mobile / Column 1 on desktop: Route Selector + compact live seats on < md */}
+              <div className="md:col-span-4 min-w-0 flex items-end justify-between gap-3 md:block">
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="hero-quick-route"
+                    className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-white/55 mb-0.5"
                   >
-                    {trips.map((t) => (
-                      <option key={t.id} value={t.id} className="bg-[#121214] text-[#F7F5F0]">
-                        {t.routeTitle}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className="w-4 h-4 text-white/70 pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2"
-                    aria-hidden="true"
-                  />
+                    Route
+                  </label>
+                  <div className="relative inline-flex items-center w-full">
+                    <select
+                      id="hero-quick-route"
+                      value={activeTrip.id}
+                      onChange={(e) => setActiveTripId(e.target.value)}
+                      className="w-full appearance-none bg-transparent pr-6 py-0.5 text-[14px] sm:text-[15.5px] font-medium text-[#F7F5F0] truncate focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/60 rounded-[4px] cursor-pointer"
+                    >
+                      {trips.map((t) => (
+                        <option key={t.id} value={t.id} className="bg-[#121214] text-[#F7F5F0]">
+                          {t.routeTitle}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="w-4 h-4 text-white/70 pointer-events-none absolute right-0 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+
+                {/* Compact live seats pill for mobile Row 1 */}
+                <div className="md:hidden shrink-0 pl-3 border-l border-white/[0.12] pb-0.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#F7F5F0] whitespace-nowrap">
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor:
+                          !activeTrip.bookingsOpen || activeTrip.remainingSeats === 0
+                            ? '#E07A5F'
+                            : '#4ADE80',
+                      }}
+                    />
+                    {!activeTrip.bookingsOpen ? (
+                      <span>Closed</span>
+                    ) : activeTrip.remainingSeats === 0 ? (
+                      <span>Full</span>
+                    ) : activeTrip.effectiveShowLiveCount ? (
+                      <span className="inline-flex items-baseline gap-1 font-mono-tabular">
+                        <RollingNumber
+                          value={activeTrip.remainingSeats}
+                          className="font-semibold text-[#F7F5F0]"
+                        />
+                        <span className="text-white/65">left</span>
+                      </span>
+                    ) : (
+                      <span>{activeTrip.availabilityLabel}</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Column 2: Departure Slot */}
-              <div className="col-span-1 md:col-span-3 min-w-0 md:pl-5 md:border-l md:border-white/[0.12]">
+              {/* Column 2 (desktop): Departure Slot */}
+              <div className="hidden md:block md:col-span-3 min-w-0 md:pl-5 md:border-l md:border-white/[0.12]">
                 <p className="font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-white/55">
                   {preset.hero.quickBarCol2Label}
                 </p>
@@ -323,8 +365,8 @@ export default function DemoLandingPage() {
                 </p>
               </div>
 
-              {/* Column 3: Live Seats Available with Rolling-Digit Odometer */}
-              <div className="col-span-1 md:col-span-3 min-w-0 md:pl-5 md:border-l md:border-white/[0.12]">
+              {/* Column 3 (desktop): Live Seats Available with Rolling-Digit Odometer */}
+              <div className="hidden md:block md:col-span-3 min-w-0 md:pl-5 md:border-l md:border-white/[0.12]">
                 <p className="font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-white/55">
                   {activeTrip.effectiveShowLiveCount
                     ? preset.hero.quickBarCol3Label
@@ -362,8 +404,8 @@ export default function DemoLandingPage() {
                 </div>
               </div>
 
-              {/* Column 4: Warm-White Tactile CTA */}
-              <div className="col-span-2 md:col-span-2 flex md:justify-end">
+              {/* Row 2 on mobile / Column 4 on desktop: Crisp Full-Width Mobile CTA */}
+              <div className="md:col-span-2 flex md:justify-end">
                 <button
                   id="btn-hero-quick-book"
                   type="button"
@@ -487,21 +529,23 @@ export default function DemoLandingPage() {
       {/* PRESET-SPECIFIC HERO + BELOW-THE-FOLD SINGLE-VIEWPORT COCKPIT */}
       {isTreks ? (
         <div ref={treksStageRef} className="relative">
-          {/* Sticky Pinned Full-Bleed Misty Mountain Backdrop behind Hero + Glass Bento Cockpit */}
+          {/* Sticky Pinned Full-Bleed Misty Mountain Video Backdrop behind Hero + Glass Bento Cockpit */}
           <div className="sticky top-0 h-svh w-full overflow-hidden pointer-events-none z-0 bg-[#0B0D0C]">
-            <HeroAmbientMotion
-              key="treks-pinned"
-              preset="treks"
-              imageSrc={skin.heroImage}
-              parallaxX={parallaxX}
-              parallaxY={parallaxY}
-              reducedMotion={Boolean(prefersReduced)}
-            />
             <motion.div
-              aria-hidden="true"
-              style={prefersReduced ? { opacity: 0.3 } : { opacity: treksDimOpacity }}
-              className="absolute inset-0 bg-[#070A08]"
-            />
+              style={prefersReduced ? { filter: 'brightness(0.75)' } : { filter: treksBrightness }}
+              className="absolute inset-0 will-change-[filter]"
+            >
+              <HeroAmbientMotion
+                key="treks-pinned"
+                preset="treks"
+                videoSrc={skin.heroVideo}
+                posterSrc={skin.heroPoster}
+                imageSrc={skin.heroImage}
+                parallaxX={parallaxX}
+                parallaxY={parallaxY}
+                reducedMotion={Boolean(prefersReduced)}
+              />
+            </motion.div>
           </div>
 
           {/* Foreground Layer overlapping the sticky backdrop */}
@@ -553,6 +597,8 @@ export default function DemoLandingPage() {
                 <HeroAmbientMotion
                   key={activePresetId}
                   preset={activePresetId}
+                  videoSrc={skin.heroVideo}
+                  posterSrc={skin.heroPoster}
                   imageSrc={skin.heroImage}
                   parallaxX={parallaxX}
                   parallaxY={parallaxY}

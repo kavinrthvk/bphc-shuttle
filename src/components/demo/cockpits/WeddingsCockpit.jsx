@@ -4,32 +4,34 @@ import QRCode from 'qrcode'
 import { ArrowRight, Check, Heart, Users } from 'lucide-react'
 import CursorSpotlightCard from '../CursorSpotlightCard'
 
-const BAR_HEIGHTS = [8, 12, 16, 20, 24]
+const BAR_HEIGHTS = [7, 10, 13, 16, 19, 22, 25, 28]
 
 function WeddingTicketCard({
   trip,
   index,
   selected,
-  scrollYProgress,
   reducedMotion,
   onSelect,
   onBook,
 }) {
-  const start = index * 0.08
-  const end = Math.min(0.95, 0.48 + index * 0.1)
-  const cardY = useTransform(scrollYProgress, [start, end], [36, 0])
-  const cardOpacity = useTransform(scrollYProgress, [start, end], [0.2, 1])
-
   const openRatio = trip.capacity > 0 ? trip.remainingSeats / trip.capacity : 0
-  const filledBars = !trip.bookingsOpen || trip.remainingSeats === 0
-    ? 0
-    : Math.max(1, Math.min(5, Math.ceil(openRatio * 5)))
+  const filledBars =
+    !trip.bookingsOpen || trip.remainingSeats === 0
+      ? 0
+      : Math.max(1, Math.min(8, Math.ceil(openRatio * 8)))
 
   const canBook = trip.bookingsOpen && trip.remainingSeats > 0
 
   return (
     <motion.article
-      style={reducedMotion ? undefined : { y: cardY, opacity: cardOpacity }}
+      initial={reducedMotion ? false : { opacity: 0, y: 36 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={
+        reducedMotion
+          ? { duration: 0.01 }
+          : { type: 'spring', stiffness: 240, damping: 26, delay: index * 0.12 }
+      }
       onMouseEnter={() => onSelect(trip.id)}
       onClick={() => {
         onSelect(trip.id)
@@ -86,15 +88,27 @@ function WeddingTicketCard({
             </span>
           </div>
 
-          {/* Ascending vertical-bar seat availability indicator */}
+          {/* Animated 8-bar ascending vertical seat-availability meter */}
           <div
-            aria-label={`${filledBars} of 5 seat availability`}
-            className="flex items-end gap-[4px] h-6 shrink-0"
+            aria-label={`${filledBars} of 8 seat availability`}
+            className="flex items-end gap-[3px] h-7 shrink-0"
           >
             {BAR_HEIGHTS.map((h, i) => (
-              <span
+              <motion.span
                 key={h}
-                className="w-[5px] rounded-[2px] transition-colors duration-300"
+                initial={reducedMotion ? { scaleY: 1 } : { scaleY: 0 }}
+                whileInView={{ scaleY: 1 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0.01 }
+                    : {
+                        duration: 0.34,
+                        delay: index * 0.12 + 0.14 + i * 0.045,
+                        ease: [0.22, 1, 0.36, 1],
+                      }
+                }
+                className="w-[4px] rounded-[2px] origin-bottom"
                 style={{
                   height: `${h}px`,
                   backgroundColor: i < filledBars ? '#44403C' : '#E7E5E4',
@@ -145,11 +159,11 @@ export default function WeddingsCockpit({
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
-    offset: ['start end', 'center center'],
+    offset: ['start end', 'start start'],
   })
 
-  const passX = useTransform(scrollYProgress, [0.15, 0.85], [64, 0])
-  const passOpacity = useTransform(scrollYProgress, [0.15, 0.8], [0.3, 1])
+  const passX = useTransform(scrollYProgress, [0.15, 0.92], [100, 0])
+  const passOpacity = useTransform(scrollYProgress, [0.15, 0.78], [0, 1])
 
   const passCode = dockedPass?.passCode || 'WED-0429'
   const displayPassLabel = `Pass #${passCode.replace(/^[A-Z]+-/, '')}`
@@ -202,7 +216,7 @@ export default function WeddingsCockpit({
           </p>
         </div>
 
-        {/* 3 Crisp Pure-White Elevated Ticket Cards */}
+        {/* 3 Crisp Pure-White Elevated Ticket Cards (cascading upward left-to-right) */}
         <div className="mt-9 sm:mt-10 grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
           {trips.map((trip, index) => (
             <WeddingTicketCard
@@ -210,7 +224,6 @@ export default function WeddingsCockpit({
               trip={trip}
               index={index}
               selected={activeTrip?.id === trip.id}
-              scrollYProgress={scrollYProgress}
               reducedMotion={Boolean(prefersReduced)}
               onSelect={onSelectTrip}
               onBook={onBookTrip}
@@ -218,16 +231,16 @@ export default function WeddingsCockpit({
           ))}
         </div>
 
-        {/* Horizontal Bento Strip: Cabin Photo + Comfort Note + Docking Frosted Guest Pass */}
+        {/* Horizontal Bento Strip: Cabin Photo + Comfort Note + Scroll-Docking Frosted Guest Pass */}
         <div
           id="cabin-strip"
-          className="scroll-mt-24 mt-7 sm:mt-8 rounded-[16px] bg-[#FFFFFF] border border-[#1C1917]/[0.09] shadow-[0_18px_48px_-18px_rgba(28,25,23,0.12)] grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden"
+          className="scroll-mt-24 mt-7 sm:mt-8 rounded-[16px] bg-[#FFFFFF] border border-[#1C1917]/[0.09] shadow-[0_18px_48px_-18px_rgba(28,25,23,0.12)] grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-visible"
         >
           {/* Left: Rounded Executive Cabin Photo */}
           <button
             type="button"
             onClick={() => activeTrip && onViewCoach?.(activeTrip.id)}
-            className="lg:col-span-3 relative h-[220px] lg:h-auto lg:min-h-[214px] overflow-hidden text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1917]/40"
+            className="lg:col-span-3 relative h-[220px] lg:h-auto lg:min-h-[214px] overflow-hidden rounded-t-[16px] lg:rounded-t-none lg:rounded-l-[16px] text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1917]/40"
             aria-label="Inspect guest cabin interior"
           >
             <img
@@ -263,17 +276,17 @@ export default function WeddingsCockpit({
             </div>
           </div>
 
-          {/* Right: Docking Frosted Espresso Guest Shuttle Pass */}
-          <div className="lg:col-span-5 p-4 sm:p-5 flex items-center justify-center bg-[#FAF7F2] lg:bg-transparent">
+          {/* Right: Docking Frosted Espresso Guest Shuttle Pass gliding in from off-screen right */}
+          <div className="lg:col-span-5 p-4 sm:p-5 flex items-center justify-center bg-[#FAF7F2] rounded-b-[16px] lg:rounded-b-none lg:rounded-r-[16px] lg:bg-transparent">
             <motion.div
               style={prefersReduced ? undefined : { x: passX, opacity: passOpacity }}
-              className="w-full max-w-[420px] will-change-transform"
+              className="w-full max-w-[420px] lg:-mr-5 will-change-transform"
             >
               <CursorSpotlightCard
                 enableTilt={true}
                 reducedMotion={Boolean(prefersReduced)}
                 className="w-full rounded-[14px] border-white/[0.12] shadow-[0_22px_48px_-14px_rgba(28,25,23,0.42)]"
-                style={{ backgroundColor: 'rgba(42, 35, 30, 0.9)' }}
+                style={{ backgroundColor: 'rgba(42, 35, 30, 0.92)' }}
               >
                 <button
                   type="button"

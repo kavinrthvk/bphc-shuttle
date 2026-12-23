@@ -1,15 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
 import QRCode from 'qrcode'
-import { ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import CursorSpotlightCard from '../CursorSpotlightCard'
 import RollingNumber from '../RollingNumber'
 
-function TrekRouteCard({ trip, selected, onSelect, onBook }) {
+function ConfirmCheckBadge({ className = '', reducedMotion }) {
+  return (
+    <motion.span
+      initial={reducedMotion ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
+      animate={reducedMotion ? { scale: 1, opacity: 1 } : { scale: [0, 1.15, 1], opacity: 1 }}
+      exit={{ scale: 0, opacity: 0 }}
+      transition={
+        reducedMotion
+          ? { duration: 0.01 }
+          : { duration: 0.36, times: [0, 0.65, 1], ease: 'easeOut' }
+      }
+      aria-hidden="true"
+      className={`inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#22C55E] text-white shadow-[0_6px_16px_rgba(34,197,94,0.45)] pointer-events-none ${className}`}
+    >
+      <Check className="w-3.5 h-3.5 stroke-[2.8]" />
+    </motion.span>
+  )
+}
+
+function TrekRouteCard({ trip, selected, orderClass = '', reducedMotion, onSelect, onBook }) {
   const canBook = trip.bookingsOpen && trip.remainingSeats > 0
-  const fillPct = trip.capacity > 0
-    ? Math.max(8, Math.min(100, Math.round((trip.remainingSeats / trip.capacity) * 100)))
-    : 0
+  const fillPct =
+    trip.capacity > 0
+      ? Math.max(8, Math.min(100, Math.round((trip.remainingSeats / trip.capacity) * 100)))
+      : 0
 
   return (
     <article
@@ -19,12 +39,23 @@ function TrekRouteCard({ trip, selected, onSelect, onBook }) {
         onSelect(trip.id)
         if (canBook) onBook(trip.id)
       }}
-      className={`rounded-2xl p-5 flex flex-col justify-between gap-5 backdrop-blur-xl transition-[background-color,border-color,color,box-shadow] duration-250 cursor-pointer border ${
+      className={`relative rounded-2xl p-5 flex flex-col justify-between gap-5 backdrop-blur-xl transition-[background-color,border-color,color,box-shadow] duration-250 cursor-pointer border ${orderClass} ${
         selected
           ? 'bg-[rgba(245,241,232,0.92)] border-[#1C1917]/[0.12] text-[#111111] shadow-[0_20px_48px_-14px_rgba(0,0,0,0.45)]'
           : 'bg-[rgba(16,20,18,0.72)] border-white/[0.12] text-[#F7F5F0] hover:border-white/[0.24] shadow-[0_18px_42px_-16px_rgba(0,0,0,0.5)]'
       }`}
     >
+      {/* Spring-animated green confirmation badge */}
+      <AnimatePresence>
+        {selected && (
+          <ConfirmCheckBadge
+            key={`check-${trip.id}`}
+            reducedMotion={reducedMotion}
+            className="absolute -top-2 -right-2 z-20"
+          />
+        )}
+      </AnimatePresence>
+
       <div>
         <div className="flex items-center justify-between gap-2">
           <span
@@ -162,7 +193,7 @@ export default function TreksCockpit({
         style={prefersReduced ? undefined : { y: bentoY, opacity: bentoOpacity }}
         className="max-w-[1280px] w-full mx-auto px-5 sm:px-8 will-change-transform"
       >
-        {/* Minimal Header over Sticky Misty Backdrop */}
+        {/* Minimal Header over Sticky Pinned Video Backdrop */}
         <div className="mb-5">
           <h2 className="font-editorial text-[36px] sm:text-[44px] font-normal leading-[1.02] text-[#F7F5F0]">
             Weekend departures.
@@ -172,7 +203,7 @@ export default function TreksCockpit({
           </p>
         </div>
 
-        {/* Unified Glass Bento Grid */}
+        {/* Unified Glass Bento Grid (Mobile order: 3 route cards -> QR Pass -> Volvo Cabin) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Left / Center 2x2 Compact Grid */}
           <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -181,81 +212,97 @@ export default function TreksCockpit({
               <TrekRouteCard
                 trip={firstTrip}
                 selected={activeTrip?.id === firstTrip.id}
+                orderClass="order-1"
+                reducedMotion={Boolean(prefersReduced)}
                 onSelect={onSelectTrip}
                 onBook={onBookTrip}
               />
             )}
 
-            {/* Slot 2: Active QR Boarding Pass */}
-            <CursorSpotlightCard
-              enableTilt={true}
-              reducedMotion={Boolean(prefersReduced)}
-              className="rounded-2xl border-white/[0.12] shadow-[0_22px_50px_-14px_rgba(0,0,0,0.6)] flex"
-              innerClassName="w-full flex"
-              style={{ backgroundColor: 'rgba(16, 20, 18, 0.78)' }}
-            >
-              <button
-                type="button"
-                onClick={() => onInspectPass?.(passCode)}
-                data-testid="docked-pass-treks"
-                className="w-full text-left p-5 flex items-center justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-2xl"
-              >
-                <div className="min-w-0 flex-1 space-y-2">
-                  <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-white/55">
-                    Boarding Pass
-                  </p>
-                  <p className="font-sans text-[19px] font-semibold tracking-[-0.02em] text-[#F7F5F0] truncate">
-                    {passRoute}
-                  </p>
-                  <p className="font-mono-tabular text-[11.5px] text-white/70 truncate">
-                    {passMeta}
-                  </p>
-                  <div className="pt-2 flex items-center gap-4 font-mono-tabular text-[11.5px]">
-                    <div>
-                      <span className="block text-[9.5px] uppercase tracking-[0.12em] text-white/45">
-                        Pass
-                      </span>
-                      <span translate="no" className="text-[#F7F5F0] font-medium">
-                        {passCode}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[9.5px] uppercase tracking-[0.12em] text-white/45">
-                        Status
-                      </span>
-                      <span className="text-[#86EFAC] font-medium">Confirmed</span>
-                    </div>
-                  </div>
-                </div>
+            {/* Slot 2 (desktop) / Slot 4 (mobile after all 3 routes): Active QR Boarding Pass */}
+            <div className="relative order-4 sm:order-2 flex">
+              <AnimatePresence mode="popLayout">
+                <ConfirmCheckBadge
+                  key={`pass-check-${activeTrip?.id || 'default'}`}
+                  reducedMotion={Boolean(prefersReduced)}
+                  className="absolute -top-2 -right-2 z-20"
+                />
+              </AnimatePresence>
 
-                {/* Vertical perforation + QR */}
-                <div className="pl-4 border-l border-dashed border-white/[0.16] flex flex-col items-center gap-1.5 shrink-0">
-                  <div className="rounded-[8px] bg-[#F7F5F0] p-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.38)]">
-                    {qrUrl ? (
-                      <img
-                        src={qrUrl}
-                        alt={`Boarding QR pass ${passCode}`}
-                        width={76}
-                        height={76}
-                        className="w-[74px] h-[74px] block"
-                      />
-                    ) : (
-                      <div className="w-[74px] h-[74px] bg-[#E8E5DE]" />
-                    )}
+              <CursorSpotlightCard
+                enableTilt={true}
+                reducedMotion={Boolean(prefersReduced)}
+                className="w-full rounded-2xl border-white/[0.12] shadow-[0_22px_50px_-14px_rgba(0,0,0,0.6)] flex"
+                innerClassName="w-full flex"
+                style={{ backgroundColor: 'rgba(16, 20, 18, 0.78)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onInspectPass?.(passCode)}
+                  data-testid="docked-pass-treks"
+                  className="w-full text-left p-5 flex items-center justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-2xl"
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-white/55">
+                      Boarding Pass
+                    </p>
+                    <p className="font-sans text-[19px] font-semibold tracking-[-0.02em] text-[#F7F5F0] truncate">
+                      {passRoute}
+                    </p>
+                    <p className="font-mono-tabular text-[11.5px] text-white/70 truncate">
+                      {passMeta}
+                    </p>
+                    <div className="pt-2 flex items-center gap-4 font-mono-tabular text-[11.5px]">
+                      <div>
+                        <span className="block text-[9.5px] uppercase tracking-[0.12em] text-white/45">
+                          Pass
+                        </span>
+                        <span translate="no" className="text-[#F7F5F0] font-medium">
+                          {passCode}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[9.5px] uppercase tracking-[0.12em] text-white/45">
+                          Status
+                        </span>
+                        <span className="text-[#86EFAC] font-medium">Confirmed</span>
+                      </div>
+                    </div>
                   </div>
-                  <span className="font-mono-tabular text-[10px] text-[#86EFAC]">
-                    Confirmed
-                  </span>
-                </div>
-              </button>
-            </CursorSpotlightCard>
+
+                  {/* Vertical perforation + QR */}
+                  <div className="pl-4 border-l border-dashed border-white/[0.16] flex flex-col items-center gap-1.5 shrink-0">
+                    <div className="rounded-[8px] bg-[#F7F5F0] p-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.38)]">
+                      {qrUrl ? (
+                        <img
+                          src={qrUrl}
+                          alt={`Boarding QR pass ${passCode}`}
+                          width={76}
+                          height={76}
+                          className="w-[74px] h-[74px] block"
+                        />
+                      ) : (
+                        <div className="w-[74px] h-[74px] bg-[#E8E5DE]" />
+                      )}
+                    </div>
+                    <span className="font-mono-tabular text-[10px] text-[#86EFAC]">
+                      Confirmed
+                    </span>
+                  </div>
+                </button>
+              </CursorSpotlightCard>
+            </div>
 
             {/* Remaining Route Cards (Kudremukh, Coorg, plus any added by admin) */}
-            {restTrips.map((trip) => (
+            {restTrips.map((trip, idx) => (
               <TrekRouteCard
                 key={trip.id}
                 trip={trip}
                 selected={activeTrip?.id === trip.id}
+                orderClass={
+                  idx === 0 ? 'order-2 sm:order-3' : idx === 1 ? 'order-3 sm:order-4' : 'order-5'
+                }
+                reducedMotion={Boolean(prefersReduced)}
                 onSelect={onSelectTrip}
                 onBook={onBookTrip}
               />
@@ -283,9 +330,7 @@ export default function TreksCockpit({
                 <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.14em] text-[#F7F5F0]">
                   24-Seater Volvo Sleeper
                 </p>
-                <p className="text-[12.5px] text-white/70 mt-0.5">
-                  2×1 Reclining Cabin
-                </p>
+                <p className="text-[12.5px] text-white/70 mt-0.5">2×1 Reclining Cabin</p>
               </div>
             </button>
           </div>

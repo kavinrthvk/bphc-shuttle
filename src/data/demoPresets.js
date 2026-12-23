@@ -126,6 +126,8 @@ export const DEMO_PRESETS = {
       ctaBg: '#F7F5F0',
       ctaInk: '#111111',
       heroImage: '/demo/hero-treks.jpg',
+      heroVideo: '/demo/hero-treks.mp4',
+      heroPoster: '/demo/hero-treks.jpg',
       heroImageAlt: 'Misty Western Ghats twilight winding mountain highway',
       heroObjectPos: '42% 48%',
       heroScrim:
@@ -502,6 +504,8 @@ export const DEMO_PRESETS = {
       ctaBg: '#F7F5F0',
       ctaInk: '#111111',
       heroImage: '/demo/hero-weddings.jpg',
+      heroVideo: '/demo/hero-weddings.mp4',
+      heroPoster: '/demo/hero-weddings.jpg',
       heroImageAlt: 'Sunset-lit Indian sandstone heritage palace courtyard with warm arches',
       heroObjectPos: '50% 48%',
       heroScrim:
@@ -762,6 +766,8 @@ export const DEMO_PRESETS = {
       ctaBg: '#F7F5F0',
       ctaInk: '#111111',
       heroImage: '/demo/hero-charters.jpg',
+      heroVideo: '/demo/hero-charters.mp4',
+      heroPoster: '/demo/hero-charters.jpg',
       heroImageAlt: 'Modern glass architectural canopy with clean white executive coach in morning light',
       heroObjectPos: '50% 52%',
       heroScrim:
