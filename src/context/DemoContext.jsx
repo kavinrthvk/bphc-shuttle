@@ -30,7 +30,7 @@ function readStoredState() {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY)
     if (!raw) return createInitialDemoState(urlPreset || 'treks')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 4) {
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 5) {
       return createInitialDemoState(urlPreset || 'treks')
     }
 
@@ -64,7 +64,7 @@ function readStoredState() {
       : DEFAULT_BRAND.accentId
 
     return {
-      version: 4,
+      version: 5,
       brand: {
         name: String(parsed.brand?.name || base.brand.name).slice(0, 32),
         tagline: String(parsed.brand?.tagline || base.brand.tagline).slice(0, 72),

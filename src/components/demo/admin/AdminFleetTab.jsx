@@ -204,7 +204,7 @@ export default function AdminFleetTab({ role, onToast, onSwitchToRefunds }) {
                   alt={trip.vehicle}
                   width={256}
                   height={224}
-                  className="w-full h-full object-cover scale-[1.07] origin-[40%_40%]"
+                  className="w-full h-full object-cover object-center"
                 />
               </div>
 

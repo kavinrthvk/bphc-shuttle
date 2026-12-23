@@ -91,7 +91,7 @@ export default function CoachMediaLightbox({ trip, onClose, onBook }) {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0.25 }}
                 transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
-                className="w-full h-full object-cover scale-[1.12] origin-[24%_24%]"
+                className="w-full h-full object-cover object-center"
               />
             </AnimatePresence>
 

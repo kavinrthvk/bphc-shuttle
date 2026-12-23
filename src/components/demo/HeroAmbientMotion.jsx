@@ -80,7 +80,13 @@ export default function HeroAmbientMotion({
             alt=""
             aria-hidden="true"
             fetchPriority="high"
-            className="h-full w-full object-cover object-center"
+            className={`h-full w-full object-cover object-center ${
+              preset === 'treks'
+                ? 'brightness-[0.76] contrast-[1.08] saturate-[0.92]'
+                : preset === 'weddings'
+                  ? 'brightness-[0.92] contrast-[1.03]'
+                  : 'brightness-[0.9] contrast-[1.05]'
+            }`}
           />
 
           {/* Wedding Reflecting Pool Live Water Shimmer Overlay — locked inside same breathing transform */}
@@ -89,13 +95,13 @@ export default function HeroAmbientMotion({
               src={imageSrc}
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-80"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
               style={{
                 filter: 'url(#wl-pond-ripple)',
                 WebkitMaskImage:
-                  'radial-gradient(ellipse 36% 24% at 44% 78%, black 35%, transparent 82%)',
+                  'radial-gradient(ellipse 36% 24% at 50% 80%, black 35%, transparent 82%)',
                 maskImage:
-                  'radial-gradient(ellipse 36% 24% at 44% 78%, black 35%, transparent 82%)',
+                  'radial-gradient(ellipse 36% 24% at 50% 80%, black 35%, transparent 82%)',
               }}
             />
           )}
@@ -144,7 +150,9 @@ export default function HeroAmbientMotion({
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(90deg, rgba(10,10,11,0.72) 0%, rgba(10,10,11,0.34) 45%, rgba(10,10,11,0.12) 100%), linear-gradient(180deg, rgba(10,10,11,0.42) 0%, transparent 24%, transparent 65%, rgba(10,10,11,0.82) 100%)',
+            preset === 'treks'
+              ? 'linear-gradient(95deg, rgba(7,12,10,0.82) 0%, rgba(7,12,10,0.44) 48%, rgba(7,12,10,0.18) 100%), linear-gradient(180deg, rgba(7,12,10,0.48) 0%, transparent 26%, transparent 62%, rgba(7,12,10,0.82) 100%)'
+              : 'linear-gradient(90deg, rgba(10,10,11,0.74) 0%, rgba(10,10,11,0.34) 46%, rgba(10,10,11,0.12) 100%), linear-gradient(180deg, rgba(10,10,11,0.44) 0%, transparent 24%, transparent 65%, rgba(10,10,11,0.80) 100%)',
         }}
       />
     </div>

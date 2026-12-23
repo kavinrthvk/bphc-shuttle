@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import QRCode from 'qrcode'
 import {
@@ -21,7 +20,7 @@ import { useDemo } from '../../context/DemoContext'
 import { EASE_EDITORIAL } from '../../lib/motion'
 import EmbossedBoardingPass from './EmbossedBoardingPass'
 
-export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
+export default function DemoBookingDrawer({ trip, onClose, onBooked, onViewPass }) {
   const { brand, accent, preset, skin, createBooking } = useDemo()
   const prefersReduced = useReducedMotion()
 
@@ -312,22 +311,26 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
                   className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
                   style={{ borderTop: `1px solid ${skin.hairline}` }}
                 >
-                  <Link
-                    to={`/demo/admin?preset=${preset.id}`}
-                    onClick={onClose}
-                    className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-4 py-3 text-[13px] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = confirmedBooking.passCode
+                      onClose()
+                      if (onViewPass) onViewPass(code)
+                    }}
+                    className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-[6px] px-4 py-3 text-[13px] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
                     style={{ backgroundColor: skin.ctaBg, color: skin.ctaInk }}
                   >
-                    <span>Open {preset.nav.admin}</span>
+                    <span>View My Pass</span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  </Link>
+                  </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="whitespace-nowrap rounded-[6px] px-4 py-3 text-[13px] font-medium text-[#B4AEA2] hover:text-[#F5F1E8] transition-colors cursor-pointer"
+                    className="whitespace-nowrap rounded-[6px] px-5 py-3 text-[13px] font-medium text-[#B4AEA2] hover:text-[#F5F1E8] transition-colors cursor-pointer"
                     style={{ border: `1px solid ${skin.hairlineStrong}` }}
                   >
-                    Back to {preset.nav.departures}
+                    Done
                   </button>
                 </div>
               </motion.div>
@@ -698,7 +701,7 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
                             ? `No receipt upload needed now. Your seats are held and flagged for ${formatINR(
                                 totalAmount
                               )} cash collection before boarding.`
-                            : `No receipt upload needed. Enter your optional team / cost-center code below and your booking syncs directly to Ops Desk.`}
+                            : 'Enter your team or cost-center code below to confirm your seat.'}
                         </p>
                       </div>
                     )}
@@ -874,8 +877,8 @@ export default function DemoBookingDrawer({ trip, onClose, onBooked }) {
                         Complimentary Celebration Shuttle
                       </p>
                       <p className="text-[13px] text-[#D4CEC2] leading-relaxed">
-                        Hosted hospitality transfer for wedding guests. Confirming immediately
-                        issues your scannable QR pass and updates the concierge dispatch list.
+                        Complimentary shuttle for celebration guests. Confirming issues your QR
+                        pass immediately.
                       </p>
                     </div>
                   </div>

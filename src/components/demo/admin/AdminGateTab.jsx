@@ -12,7 +12,7 @@ import {
 import { useDemo } from '../../../context/DemoContext'
 
 export default function AdminGateTab({ onToast }) {
-  const { skin, accent, trips, bookings, toggleBoarded } = useDemo()
+  const { preset, skin, accent, trips, bookings, toggleBoarded } = useDemo()
 
   const [selectedTripId, setSelectedTripId] = useState(trips[0]?.id || '')
   const [scanInput, setScanInput] = useState('')
@@ -75,8 +75,10 @@ export default function AdminGateTab({ onToast }) {
     if (match.status === 'refunded') {
       setScanFeedback({
         tone: 'error',
-        title: `CANCELLED / REFUNDED — ${match.passengerName}`,
-        detail: `Pass ${match.passCode} has been refunded and is no longer valid for boarding.`,
+        title: `${preset.paymentRequired ? 'CANCELLED / REFUNDED' : 'CANCELLED'} — ${match.passengerName}`,
+        detail: preset.paymentRequired
+          ? `Pass ${match.passCode} has been refunded and is no longer valid for boarding.`
+          : `Pass ${match.passCode} has been cancelled and is no longer valid for boarding.`,
       })
       return
     }
@@ -240,7 +242,7 @@ export default function AdminGateTab({ onToast }) {
               type="text"
               value={scanInput}
               onChange={(e) => setScanInput(e.target.value)}
-              placeholder="Enter Pass Code (e.g. TRK-6194) or 10-digit phone…"
+              placeholder={`Enter Pass Code (e.g. ${preset.hero.floatingPass.code}) or 10-digit phone…`}
               className="w-full rounded-[6px] pl-9 pr-3 py-2.5 font-mono-tabular text-[13px] text-[#F5F1E8] placeholder:text-[#787268]"
               style={{ backgroundColor: skin.pageBg, border: `1px solid ${skin.hairlineStrong}` }}
             />

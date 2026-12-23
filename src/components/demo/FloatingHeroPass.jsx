@@ -65,7 +65,7 @@ export default function FloatingHeroPass({
       <CursorSpotlightCard
         enableTilt={true}
         reducedMotion={Boolean(prefersReduced)}
-        className="w-full shadow-[0_24px_64px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.14)]"
+        className="w-full border-white/[0.12] shadow-[0_24px_64px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.14)]"
         style={{ backgroundColor: skin.glassCardBg }}
       >
         {/* 5-second diagonal specular light sheen sweep across the frosted glass */}
@@ -86,15 +86,15 @@ export default function FloatingHeroPass({
               {isWedding ? (
                 <>
                   <p className="text-[12.5px] sm:text-[13px] font-medium leading-snug text-[#F7F5F0]">
-                    <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-white/75">
-                      Guest Shuttle Pass ·{' '}
+                    <span className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-white/70 block mb-0.5">
+                      Guest Shuttle Pass · Complimentary
                     </span>
                     {fp.route}
                   </p>
                   <div className="pt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-white/75 font-mono-tabular">
                     <span>{fp.meta}</span>
-                    <span translate="no" className="text-[#F7F5F0]">
-                      {fp.code}
+                    <span translate="no" className="text-[#F7F5F0] font-medium">
+                      {fp.displayCode || fp.code}
                     </span>
                   </div>
                 </>

@@ -117,8 +117,13 @@ export default function DemoAdminPage() {
     }
   }, [])
 
-  // Effective visible tab strictly enforces Gate role boundary
-  const effectiveTab = role === 'gate' ? 'gate' : activeTab
+  // Effective visible tab strictly enforces Gate role boundary and hides Refunds on complimentary presets
+  const effectiveTab =
+    role === 'gate'
+      ? 'gate'
+      : !preset.paymentRequired && activeTab === 'refunds'
+        ? 'overview'
+        : activeTab
 
   const tripById = useMemo(() => {
     const map = {}
@@ -191,10 +196,18 @@ export default function DemoAdminPage() {
     setRole(nextRole)
     if (nextRole === 'gate') {
       setActiveTab('gate')
-      showToast('Switched to Gate Volunteer mode — financials, proofs & fleet hidden.')
+      showToast(
+        preset.paymentRequired
+          ? 'Switched to Gate Volunteer mode — financials, proofs & fleet hidden.'
+          : 'Switched to Gate Volunteer mode — guest check-in only, fleet management hidden.'
+      )
     } else if (nextRole === 'ops') {
       if (activeTab === 'gate') setActiveTab('overview')
-      showToast('Switched to Ops mode — Fleet Delete & Refund Settlement locked to Owner.')
+      showToast(
+        preset.paymentRequired
+          ? 'Switched to Ops mode — Fleet Delete & Refund Settlement locked to Owner.'
+          : 'Switched to Ops mode — Fleet Delete locked to Owner.'
+      )
     } else {
       showToast('Switched to Owner mode — full console access enabled.')
     }
@@ -209,7 +222,9 @@ export default function DemoAdminPage() {
       badge: kpis.pendingCount + kpis.flaggedCount,
     },
     { id: 'fleet', label: 'Fleet & Departures', icon: BusFront, badge: trips.length },
-    { id: 'refunds', label: 'Refunds Desk', icon: RotateCcw, badge: kpis.refundsQueued },
+    ...(preset.paymentRequired
+      ? [{ id: 'refunds', label: 'Refunds Desk', icon: RotateCcw, badge: kpis.refundsQueued }]
+      : []),
     { id: 'gate', label: 'Gate Check-In', icon: QrCode },
     { id: 'manifest', label: 'Manifest & Comms', icon: FileSpreadsheet },
   ]
@@ -424,7 +439,9 @@ export default function DemoAdminPage() {
             >
               <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                Volunteer View — Revenue, payment proofs, refunds &amp; fleet management are hidden.
+                {preset.paymentRequired
+                  ? 'Volunteer View — Revenue, payment proofs, refunds & fleet management are hidden.'
+                  : 'Volunteer View — Guest check-in only; fleet management is hidden.'}
               </span>
             </div>
           )}
@@ -436,7 +453,7 @@ export default function DemoAdminPage() {
             {/* KPI Strip */}
             <div
               className={`grid grid-cols-2 gap-3.5 ${
-                preset.paymentRequired ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+                preset.paymentRequired ? 'lg:grid-cols-5' : 'lg:grid-cols-3'
               }`}
             >
               <div
@@ -516,25 +533,26 @@ export default function DemoAdminPage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => setActiveTab('refunds')}
-                className={`rounded-[8px] p-4 text-left hover:brightness-110 transition cursor-pointer ${
-                  preset.paymentRequired ? 'col-span-2 lg:col-span-1' : ''
-                }`}
-                style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
-              >
-                <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
-                  Refunds Desk
-                </p>
-                <p className="font-mono-tabular text-[24px] font-semibold text-[#F5F1E8] mt-1">
-                  {kpis.refundsQueued}
-                  <span className="text-[13px] font-normal text-[#9A948A] ml-1.5">queued</span>
-                </p>
-                <p className="font-mono-tabular text-[11.5px] text-[#A49E93] mt-1">
-                  {kpis.refundsSent} completed
-                </p>
-              </button>
+              {preset.paymentRequired && (
+                <button
+                  type="button"
+                  data-testid="kpi-refunds-desk"
+                  onClick={() => setActiveTab('refunds')}
+                  className="rounded-[8px] p-4 text-left hover:brightness-110 transition cursor-pointer col-span-2 lg:col-span-1"
+                  style={{ backgroundColor: skin.surfaceBg, border: `1px solid ${skin.hairline}` }}
+                >
+                  <p className="font-mono-tabular text-[10.5px] uppercase tracking-[0.12em] text-[#9A948A]">
+                    Refunds Desk
+                  </p>
+                  <p className="font-mono-tabular text-[24px] font-semibold text-[#F5F1E8] mt-1">
+                    {kpis.refundsQueued}
+                    <span className="text-[13px] font-normal text-[#9A948A] ml-1.5">queued</span>
+                  </p>
+                  <p className="font-mono-tabular text-[11.5px] text-[#A49E93] mt-1">
+                    {kpis.refundsSent} completed
+                  </p>
+                </button>
+              )}
             </div>
 
             {/* Clickable Per-Departure Fleet Strip */}
