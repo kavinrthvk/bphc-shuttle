@@ -48,7 +48,9 @@ export default function DemoLandingPage() {
   const heroRef = useRef(null)
   const treksStageRef = useRef(null)
 
-  const [scrolled, setScrolled] = useState(false)
+  const [scrolled, setScrolled] = useState(() =>
+    typeof window !== 'undefined' ? window.scrollY >= 40 : false
+  )
   const [customizerOpen, setCustomizerOpen] = useState(false)
   const [selectedTripState, setSelectedTripState] = useState({ presetId: activePresetId, tripId: '' })
   const [bookingTripId, setBookingTripId] = useState(null)
@@ -119,8 +121,8 @@ export default function DemoLandingPage() {
     target: heroRef,
     offset: ['start start', 'end start'],
   })
-  const heroScale = useTransform(heroScrollProgress, [0, 1], [1, 0.93])
-  const heroRadius = useTransform(heroScrollProgress, [0, 1], ['0px', '24px'])
+  const heroScale = useTransform(heroScrollProgress, [0.05, 1], [1, 0.93])
+  const heroRadius = useTransform(heroScrollProgress, [0.05, 1], ['0px', '24px'])
   const heroOpacity = useTransform(heroScrollProgress, [0, 1], [1, 0.4])
   const headlineY = useTransform(heroScrollProgress, [0, 1], [0, -56])
   const headlineOpacity = useTransform(heroScrollProgress, [0, 1], [1, 0])
@@ -227,11 +229,12 @@ export default function DemoLandingPage() {
       ? '#charters-cabin'
       : '#treks-cabin'
 
+  const isLightSticky = scrolled && isWedding
   const scrolledNavBg = isWedding
-    ? 'rgba(36, 30, 25, 0.78)'
+    ? 'rgba(244, 239, 230, 0.88)'
     : isCharters
-      ? 'rgba(17, 22, 29, 0.78)'
-      : 'rgba(14, 18, 16, 0.78)'
+      ? 'rgba(15, 21, 29, 0.84)'
+      : 'rgba(13, 18, 16, 0.82)'
 
   const heroForeground = (
     <div className="relative z-10 flex-1 max-w-[1280px] w-full mx-auto px-5 sm:px-8 pt-24 sm:pt-28 pb-5 sm:pb-7 flex flex-col justify-between gap-6">
@@ -498,28 +501,39 @@ export default function DemoLandingPage() {
         backgroundColor: isWedding ? '#F4EFE6' : isCharters ? '#11161D' : skin.pageBg,
       }}
     >
-      {/* FLOATING TRANSPARENT NAVBAR — Transparent at scrollY < 40, Frosted Glass >= 40 */}
+      {/* FLOATING TRANSPARENT NAVBAR — Generous clearance at y=0, frosted theme-matched sticky bar >= 40px */}
       <header
         data-scrolled={scrolled ? 'true' : 'false'}
-        className={`fixed top-0 inset-x-0 z-40 transition-[background-color,backdrop-filter,border-color] duration-300 ${
+        className={`fixed top-0 inset-x-0 z-40 transition-[background-color,backdrop-filter,border-color,box-shadow] duration-300 ${
           scrolled
-            ? 'backdrop-blur-xl border-b border-white/[0.1]'
+            ? isWedding
+              ? 'backdrop-blur-md border-b border-[#1C1917]/[0.1] shadow-[0_4px_24px_rgba(28,25,23,0.06)]'
+              : 'backdrop-blur-md border-b border-white/[0.1] shadow-[0_6px_28px_rgba(0,0,0,0.32)]'
             : 'border-b border-transparent backdrop-blur-none'
         }`}
         style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
           backgroundColor: scrolled ? scrolledNavBg : 'transparent',
         }}
       >
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
+        <div
+          className={`max-w-[1280px] mx-auto flex items-center justify-between gap-4 transition-[padding] duration-300 ${
+            scrolled ? 'py-3.5 px-6 md:px-10' : 'pt-6 md:pt-7 pb-4 px-6 md:px-10 min-h-[72px]'
+          }`}
+        >
           {/* Left: Minimal Monogram + Live-Editable Wordmark */}
           <a
             href="#top"
-            className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-[4px]"
+            className={`flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 rounded-[4px] ${
+              isLightSticky ? 'focus-visible:ring-[#1C1917]/60' : 'focus-visible:ring-white/70'
+            }`}
           >
-            <BrandMark brand={brand} size="md" />
+            <BrandMark brand={brand} size="md" tone={isLightSticky ? 'light' : 'dark'} />
             <span
               translate="no"
-              className="font-mono-tabular text-[13px] sm:text-[14px] font-semibold uppercase tracking-[0.2em] text-[#F7F5F0] truncate"
+              className={`font-mono-tabular text-[13px] sm:text-[14px] leading-normal py-0.5 font-semibold uppercase tracking-[0.2em] truncate transition-colors duration-300 ${
+                isLightSticky ? 'text-[#1C1917]' : 'text-[#F7F5F0]'
+              }`}
             >
               {brand.name || 'YOUR BRAND'}
             </span>
@@ -530,13 +544,21 @@ export default function DemoLandingPage() {
             <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-[14px]">
               <a
                 href="#departures"
-                className="text-white/85 hover:text-white transition-colors whitespace-nowrap"
+                className={`transition-colors whitespace-nowrap ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/80 hover:text-[#1C1917]'
+                    : 'text-white/85 hover:text-white'
+                }`}
               >
                 {preset.nav.departures}
               </a>
               <a
                 href={fleetAnchor}
-                className="text-white/85 hover:text-white transition-colors whitespace-nowrap"
+                className={`transition-colors whitespace-nowrap ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/80 hover:text-[#1C1917]'
+                    : 'text-white/85 hover:text-white'
+                }`}
               >
                 {preset.nav.fleet}
               </a>
@@ -544,13 +566,21 @@ export default function DemoLandingPage() {
                 id="nav-my-pass"
                 type="button"
                 onClick={() => openPassModal()}
-                className="text-white/85 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                className={`transition-colors whitespace-nowrap cursor-pointer ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/80 hover:text-[#1C1917]'
+                    : 'text-white/85 hover:text-white'
+                }`}
               >
                 {preset.nav.pass}
               </button>
               <Link
                 to={`/demo/admin?preset=${activePresetId}`}
-                className="text-white/85 hover:text-white transition-colors whitespace-nowrap"
+                className={`transition-colors whitespace-nowrap ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/80 hover:text-[#1C1917]'
+                    : 'text-white/85 hover:text-white'
+                }`}
               >
                 {preset.nav.admin}
               </Link>
@@ -560,7 +590,11 @@ export default function DemoLandingPage() {
               <button
                 type="button"
                 onClick={() => openPassModal()}
-                className="md:hidden whitespace-nowrap text-[13px] font-medium text-[#F7F5F0]/90 hover:text-white px-2.5 py-1.5 rounded-[6px] border border-white/[0.14] transition-colors cursor-pointer"
+                className={`md:hidden whitespace-nowrap text-[13px] font-medium px-2.5 py-1.5 rounded-[6px] border transition-colors cursor-pointer ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/90 hover:text-[#1C1917] border-[#1C1917]/[0.18]'
+                    : 'text-[#F7F5F0]/90 hover:text-white border-white/[0.14]'
+                }`}
               >
                 {preset.nav.pass}
               </button>
@@ -571,7 +605,11 @@ export default function DemoLandingPage() {
                 onClick={() => setCustomizerOpen(true)}
                 aria-label="Customize Brand"
                 title="Customize Brand"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75"
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+                  isLightSticky
+                    ? 'text-[#1C1917]/80 hover:text-[#1C1917] hover:bg-[#1C1917]/[0.07] focus-visible:ring-[#1C1917]/60'
+                    : 'text-white/80 hover:text-white hover:bg-white/10 focus-visible:ring-white/75'
+                }`}
               >
                 <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
               </button>

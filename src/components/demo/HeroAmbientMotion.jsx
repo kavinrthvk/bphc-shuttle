@@ -92,9 +92,15 @@ export default function HeroAmbientMotion({
         style={{
           background:
             preset === 'treks'
-              ? 'linear-gradient(95deg, rgba(7,12,10,0.72) 0%, rgba(7,12,10,0.28) 44%, rgba(7,12,10,0.04) 100%), linear-gradient(180deg, rgba(7,12,10,0.34) 0%, transparent 22%, transparent 66%, rgba(7,12,10,0.74) 100%)'
-              : 'linear-gradient(90deg, rgba(10,10,11,0.68) 0%, rgba(10,10,11,0.26) 44%, rgba(10,10,11,0.04) 100%), linear-gradient(180deg, rgba(10,10,11,0.32) 0%, transparent 22%, transparent 66%, rgba(10,10,11,0.72) 100%)',
+              ? 'linear-gradient(95deg, rgba(7,12,10,0.72) 0%, rgba(7,12,10,0.28) 44%, rgba(7,12,10,0.04) 100%), linear-gradient(180deg, transparent 62%, rgba(7,12,10,0.74) 100%)'
+              : 'linear-gradient(90deg, rgba(10,10,11,0.68) 0%, rgba(10,10,11,0.26) 44%, rgba(10,10,11,0.04) 100%), linear-gradient(180deg, transparent 62%, rgba(10,10,11,0.72) 100%)',
         }}
+      />
+
+      {/* Soft top-down scrim for navbar legibility over bright skies */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 via-black/20 to-transparent pointer-events-none"
       />
     </div>
   )
